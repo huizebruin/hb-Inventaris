@@ -5582,8 +5582,9 @@ function buildWeeklyActivity(history) {
   const weeks = {};
   history.forEach(h => {
     const d = new Date(h.ts);
-    const mon = new Date(d); mon.setDate(d.getDate() - d.getDay() + 1);
-    const key = mon.toISOString().slice(0, 10);
+    const mon = new Date(d); mon.setDate(d.getDate() - (d.getDay() + 6) % 7); // zondag hoort bij de week ervoor
+    // lokale datum: toISOString() (UTC) kan rond middernacht een dag verschuiven
+    const key = mon.getFullYear() + '-' + String(mon.getMonth() + 1).padStart(2, '0') + '-' + String(mon.getDate()).padStart(2, '0');
     if (!weeks[key]) weeks[key] = { in: 0, out: 0, label: mon.toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) };
     if (h.delta > 0) weeks[key].in += h.delta;
     else weeks[key].out += Math.abs(h.delta);
@@ -5591,12 +5592,12 @@ function buildWeeklyActivity(history) {
   const sorted = Object.entries(weeks).sort((a, b) => a[0].localeCompare(b[0])).slice(-8);
   if (sorted.length < 2) return '<p class="u-c-text3 u-fs-12px">Nog niet genoeg data (minimaal 2 weken).</p>';
   const maxVal = Math.max(...sorted.map(([, v]) => Math.max(v.in, v.out)), 1);
-  const W = 100 / sorted.length;
+  const barH = n => n ? Math.max(2, Math.round(n / maxVal * 72)) : 0;
   return `<div class="u-ai-flex-end u-gap-2px u-h-80px u-mb-4px" style="display:flex">
 ${sorted.map(([, v]) => `
-  <div class="u-fx-1 u-fd-column u-ai-center u-gap-1px u-h-100pct u-jc-flex-end" style="display:flex">
-    <div class="u-w-45pct u-bg-green u-br-2px-2px-0-0" title="+${v.in}" style2="height:${Math.round(v.in / maxVal * 72)}px"></div>
-    <div class="u-w-45pct u-bg-orange u-br-2px-2px-0-0" title="-${v.out}"></div>
+  <div class="u-fx-1 u-ai-flex-end u-gap-1px u-h-100pct u-jc-center" style="display:flex">
+    <div class="u-w-45pct u-bg-green u-br-2px-2px-0-0" title="+${v.in}" style="height:${barH(v.in)}px"></div>
+    <div class="u-w-45pct u-bg-orange u-br-2px-2px-0-0" title="-${v.out}" style="height:${barH(v.out)}px"></div>
   </div>`).join('')}
   </div>
   <div class="u-gap-2px" style="display:flex">

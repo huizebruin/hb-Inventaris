@@ -428,7 +428,11 @@ function filtered(opts = {}) {
     }
   } else {
     // No search: apply category filter + advanced filters
-    if (catF !== null) l = l.filter(p => p.catId === catF);
+    if (catF !== null) {
+      // Hoofdgroep: ook alles uit de subcategorieën
+      const ids = new Set([catF, ...(TREE.find(r => r.id === catF)?.ch || [])]);
+      l = l.filter(p => ids.has(p.catId));
+    }
   }
   // Advanced filters (always applied)
   if (_advFilter.catId) l = l.filter(p => String(p.catId) === String(_advFilter.catId));
@@ -487,7 +491,7 @@ function qtyHTML(p) {
   return `<div class="qcell" data-qcell="${id}" onclick="event.stopPropagation()">
     <div class="qwrap">
       <button class="qb" onclick="rowAdj(${id},-1)" aria-label="Eén minder">−</button>
-      <span class="qv ${qClass(q, p.minStock)}" onclick="inlineStockEdit(event,${id})" title="Klik om aan te passen">${q}</span>
+      <span role="button" tabindex="0" class="qv ${qClass(q, p.minStock)}" onclick="inlineStockEdit(event,${id})" title="Klik om aan te passen">${q}</span>
       <button class="qb" onclick="rowAdj(${id},1)" aria-label="Eén meer">+</button>
     </div>${stockBarHTML(p)}</div>`;
 }
@@ -640,17 +644,44 @@ function bulkMore(e) {
 }
 
 function thumb(p) {
-  if (p.img) return `<img src="${esc(p.img)}" style="width:32px;height:32px;border-radius:4px;object-fit:cover;display:block">`;
-  return `<div class="ph">📦</div>`;
+  if (p.img) return `<img class="u-w-32px u-h-32px u-br-4px u-object-fit-cover" src="${esc(p.img)}" style="display:block">`;
+  return `<button type="button" class="ph ph-add" title="Foto toevoegen" aria-label="Foto toevoegen" onclick="event.stopPropagation();quickPhoto(${p.id})">📦</button>`;
+}
+
+function quickPhoto(id) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const file = inp.files[0], p = parts.find(x => x.id === id); if (!file || !p) return;
+    try {
+      toast('⏳ Foto uploaden…');
+      const fd = new FormData(); fd.append('file', await shrinkPhoto(file), 'foto.jpg');
+      const j = await (await fetch('/api/upload', { method: 'POST', body: fd })).json();
+      if (!j.url) throw new Error(j.error || 'upload');
+      const updated = await api(`/api/parts/${id}`, 'PUT', { ...p, img: j.url });
+      const i = parts.findIndex(x => x.id === id); if (i >= 0) parts[i] = updated;
+      renderTable(); if (selId === id) selPart(id);
+      toast('📷 Foto toegevoegd');
+    } catch (e) { toast('⚠ Foto toevoegen mislukt'); }
+  };
+  inp.click();
+}
+
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const f = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('foto')), 'image/jpeg', 0.85));
 }
 
 function qClass(q, minStock) {
   if (q === 0) return 'qz';
   // Met een ingesteld minimum: rood onder het minimum, oranje tot 1,5× het minimum (zelfde regel als de statusbalk)
   if (minStock > 0) return q < minStock ? 'qred' : q < minStock * 1.5 ? 'qlow' : 'qok';
-  if (q < 5) return 'qred';
-  if (q <= 10) return 'qlow';
-  return 'qok';
+  return 'qn';   // zonder minimum is er niets te signaleren
 }
 
 function renderTable() {
@@ -660,29 +691,38 @@ function renderTable() {
   if (sig !== _viewSig) { _viewSig = sig; _renderLimit = PAGE; }   // nieuwe weergave: weer vanaf het begin
   const shown = list.slice(0, _cap(list.length));
   const tb = document.getElementById('tbody');
+  document.getElementById('vCount').textContent = list.length;
+  document.getElementById('mobSort').value = `${sortK}:${sortA ? 1 : 0}`;
   document.getElementById('empty').style.display = list.length ? 'none' : '';
+  if (!list.length) { const em = document.getElementById('empty'); em.querySelector('.empty-actions')?.remove(); em.insertAdjacentHTML('beforeend', emptyActionsHTML()); }
+  const SORT_KEY = { name: 'name', IPN: 'IPN', cat: 'category', loc: 'location' };
+  document.querySelectorAll('#tbody').forEach(body => body.closest('table').querySelectorAll('th[data-col][onclick]').forEach(th => {
+    th.tabIndex = 0;
+    const key = (th.getAttribute('onclick').match(/sb\('(\w+)'\)/) || [])[1] || SORT_KEY[th.dataset.col];
+    if (key === sortK) th.setAttribute('aria-sort', sortA ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
+  }));
   tb.innerHTML = shown.map(p => {
     const q = p.stock || 0, qc = qClass(q, p.minStock), s = selId === p.id ? 'sel' : '';
     const pinned = _pinned.has(p.id);
     const archived = p.active === false;
-    const noteIcon = p.notes ? '<span title="' + p.notes.substring(0, 60).replace(/"/g, '&quot;') + '" style="color:var(--text3);font-size:11px;margin-left:4px;cursor:default">📝</span>' : '';
-    const expiryIcon = (() => { const s = getExpiryStatus(p.expiryDate); return s === 'expired' || s === 'critical' ? '<span title="Verloopdatum!" style="font-size:11px;margin-left:4px">⏰</span>' : s === 'warning' ? '<span title="Bijna verlopen" style="font-size:11px;margin-left:4px;opacity:.7">⏰</span>' : ''; })()
+    const noteIcon = p.notes ? '<span class="row-ic" title="' + p.notes.substring(0, 60).replace(/"/g, '&quot;') + '">📝</span>' : '';
+    const expiryIcon = (() => { const s = getExpiryStatus(p.expiryDate); return s === 'expired' || s === 'critical' ? '<span class="row-ic exp" title="Verloopdatum!">⏰</span>' : s === 'warning' ? '<span class="row-ic" title="Bijna verlopen">⏰</span>' : ''; })()
     const lastMod = window._lastModified && window._lastModified[p.id] ? new Date(window._lastModified[p.id]).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) : '';
     return `<tr tabindex="0" class="${s}${pinned ? ' pinned' : ''}${archived ? ' archived' : ''}" onclick="selPart(${p.id})"
       onmouseenter="showHoverPreview(event,${p.id})" onmouseleave="hideHoverPreview()">
-  <td onclick="event.stopPropagation()" style="width:32px;padding:8px 4px 8px 10px"><input type="checkbox" class="row-cb" data-id="${p.id}" onchange="updateBulkBar()" style="cursor:pointer"></td>
+  <td class="u-w-32px u-p-8px-4px-8px-10px" onclick="event.stopPropagation()"><input type="checkbox" class="u-cur-pointer row-cb" aria-label="Selecteer onderdeel" data-id="${p.id}" onchange="updateBulkBar()"></td>
   <td class="tdi">${thumb(p)}</td>
   <td class="tdn">
-    ${pinned ? '<span style="color:var(--acc);font-size:10px;margin-right:3px">📌</span>' : ''}
-    ${archived ? '<span style="color:var(--text3);font-size:10px;margin-right:3px">📦</span>' : ''}
-    ${hl(p.name)}<small>${!_colVis.IPN && p.IPN ? '<span class="ipn-inline">' + hl(p.IPN) + '</span>' + (p.desc ? ' · ' : '') : ''}${hl(p.desc || '')}</small>${noteIcon}${expiryIcon}
+    ${pinned ? '<span class="u-c-acc-text u-fs-11px u-mr-3px">📌</span>' : ''}
+    ${archived ? '<span class="u-c-text3 u-fs-11px u-mr-3px">📦</span>' : ''}
+    ${hl(p.name)}${noteIcon}${expiryIcon}<small>${!_colVis.IPN && p.IPN ? '<span class="ipn-inline">' + hl(p.IPN) + '</span>' + (p.desc ? ' · ' : '') : ''}${hl(p.desc || '')}</small>
   </td>
   <td class="tdipn hide-sm">${hl(p.IPN || '')}</td>
   <td class="tdcat hide-sm">${esc(cat(p.catId))}</td>
   <td class="tdloc">${esc(loc(p.locId))}</td>
-  <td class="tdprice hide-sm" style="text-align:right;font-size:11px;color:var(--text3)">${(() => { const prices = (p.suppliers || []).map(s => s.price).filter(Boolean); return prices.length ? '€' + Math.min(...prices).toFixed(2) : ''; })()} </td>
+  <td class="u-ta-right u-fs-11px u-c-text3 tdprice hide-sm">${(() => { const prices = (p.suppliers || []).map(s => s.price).filter(Boolean); return prices.length ? '€' + Math.min(...prices).toFixed(2) : ''; })()} </td>
   <td class="tdq" onclick="event.stopPropagation()">${qtyHTML(p)}</td>
-  <td class="tdmod hide-sm" style="text-align:right;font-size:10px;color:var(--text3);white-space:nowrap">${lastMod}</td>
+  <td class="u-ta-right u-fs-11px u-c-text3 u-ws-nowrap tdmod hide-sm">${lastMod}</td>
   <td class="tda">
     <button class="abtn kebab" aria-haspopup="menu" aria-expanded="false" title="Acties" onclick="rowMenu(event,${p.id})">⋯</button>
   </td></tr>`;
@@ -713,11 +753,25 @@ function renderTable() {
   renderCards(list);
 }
 
+const _sidOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('hb_sid_open')) || []; } catch (e) { return []; } })());
+function _saveSid() { try { localStorage.setItem('hb_sid_open', JSON.stringify([..._sidOpen])); } catch (e) { } }
+function toggleSidGroup(id) {
+  const group = TREE.find(r => r.id === id);
+  if (_sidOpen.has(id) || group.ch.includes(catF)) { _sidOpen.delete(id); if (group.ch.includes(catF)) { setF(null); return; } } else _sidOpen.add(id);
+  _saveSid(); renderSidebar();
+}
+// Klik op een hoofdgroep: filteren én openklappen. Op de telefoon blijft de lade open tot je kiest
+function openSidGroup(id) {
+  const phone = window.innerWidth <= 640, wasOpen = _sidOpen.has(id);
+  _sidOpen.add(id); _saveSid();
+  if (phone && !wasOpen) { renderSidebar(); return; }
+  setF(id);
+}
 function renderSidebar() {
   const cc = {};
   parts.filter(p => p.active !== false).forEach(p => { if (p.catId) cc[p.catId] = (cc[p.catId] || 0) + 1; });
   const total = parts.filter(p => p.active !== false).length;
-  let h = `<div class="sid-all${catF === null ? ' active' : ''}" onclick="setF(null)">Alle onderdelen<span class="cnt">${total}</span></div>`;
+  let h = `<div role="button" tabindex="0" data-k="all" class="sid-all${catF === null ? ' active' : ''}" onclick="setF(null)">Alle onderdelen<span class="cnt">${total}</span></div>`;
 
   // Sort TREE roots alphabetically by label (strip emoji for sort)
   const sortedTree = [...TREE].sort((a, b) => a.lbl.replace(/\p{Emoji}/gu, '').trim().localeCompare(b.lbl.replace(/\p{Emoji}/gu, '').trim(), 'nl'));
@@ -725,27 +779,45 @@ function renderSidebar() {
   sortedTree.forEach(r => {
     const tot = (cc[r.id] || 0) + r.ch.reduce((s, c) => s + (cc[c] || 0), 0);
     if (!tot) return;
-    const catStyle = CAT_COLORS[r.id] ? 'border-left:3px solid ' + CAT_COLORS[r.id] + ';padding-left:11px' : '';
-    h += `<div class="sid-grp"><div class="sid-root${catF === r.id ? ' active' : ''}" onclick="setF(${r.id})">${r.lbl}<span class="cnt">${tot}</span></div>`;
+    const open = _sidOpen.has(r.id) || r.ch.includes(catF);
+    const lbl = r.lbl.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+    const dot = `<i class="sid-dot" style="background:${CAT_COLORS[r.ch[0]] || 'var(--text3)'}"></i>`;
+    h += `<div class="sid-grp${open ? ' open' : ''}"><div class="sid-head"><button type="button" class="sid-tog" data-k="o${r.id}" aria-expanded="${open}" aria-label="${open ? 'Inklappen' : 'Uitklappen'}" onclick="toggleSidGroup(${r.id})">›</button>`
+      + `<div role="button" tabindex="0" data-k="c${r.id}" class="sid-root${catF === r.id ? ' active' : ''}" onclick="openSidGroup(${r.id})">${dot}<span class="sid-lbl">${lbl}</span><span class="cnt">${tot}</span></div></div><div class="sid-kids">`;
     const sortedCh = [...r.ch].sort((a, b) => (CATS[a] || '').localeCompare(CATS[b] || '', 'nl'));
-    sortedCh.forEach(c => { const n = cc[c] || 0; if (!n) return; h += `<div class="sid-child${catF === c ? ' active' : ''}" onclick="setF(${c})">${CATS[c] || c}<span class="cnt">${n}</span></div>`; });
-    h += '</div>';
+    sortedCh.forEach(c => { const n = cc[c] || 0; if (!n) return; h += `<div role="button" tabindex="0" data-k="c${c}" class="sid-child${catF === c ? ' active' : ''}" onclick="setF(${c})">${CATS[c] || c}<span class="cnt">${n}</span></div>`; });
+    h += '</div></div>';
   });
   // Tags section
   const allTags = getAllTags();
   if (allTags.length) {
-    h += `<div style="padding:8px 12px 4px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3)">Tags</div>`;
+    h += `<div class="u-p-8px-12px-4px u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3">Tags</div>`;
     h += allTags.map(t => {
       const count = parts.filter(p => p.active !== false && (p.tags || []).includes(t)).length;
       const active = srch === `#${t}`;
-      return `<div class="sid-child${active ? ' active' : ''}" onclick="filterByTag('${esc(t)}')" style="font-size:11px">#${esc(t)}<span class="cnt">${count}</span></div>`;
+      return `<div role="button" tabindex="0" data-k="t${esc(t)}" class="u-fs-11px sid-child${active ? ' active' : ''}" onclick="filterByTag('${esc(t)}')">#${esc(t)}<span class="cnt">${count}</span></div>`;
     }).join('');
   }
 
-  document.getElementById('sidebar').innerHTML = h;
+  const side = document.getElementById('sidebar');
+  const focusK = side.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  side.innerHTML = h;
+  if (focusK) [...side.querySelectorAll('[data-k]')].find(el => el.dataset.k === focusK)?.focus();
 }
 
-function setF(id) { window._lowStockMode = false; catF = id; document.getElementById('vTitle').textContent = id === null ? 'Alle onderdelen' : (CATS[id] || 'Categorie'); closeSidebar(); renderSidebar(); renderTable(); }
+function setF(id) { window._lowStockMode = false; catF = id; document.getElementById('vTitle').textContent = id === null ? 'Alle onderdelen' : (CATS[id] || 'Categorie').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, ''); closeSidebar(); renderSidebar(); renderTable(); }
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('#sidebar [role="button"], th[data-col][onclick], .qv[role="button"]')) { e.preventDefault(); e.target.click(); }
+});
+function emptyActionsHTML() {
+  return '<div class="empty-actions">' + (srch ? '<button class="btn sec" onclick="clearSearch()">Wis zoekopdracht</button>' : '') + '<button class="btn" onclick="newFromSearch()">+ Nieuw onderdeel</button></div>';
+}
+function clearSearch() { const el = document.getElementById('srch'); el.value = ''; el.dispatchEvent(new Event('input')); el.focus(); }
+function newFromSearch() {
+  const q = srch.trim(); openAdd();
+  if (q && !q.startsWith('#')) document.getElementById('peName').value = q;
+}
+function setSort(v) { const [k, asc] = v.split(':'); sortK = k; sortA = asc === '1'; renderTable(); }
 function sb(k) { if (sortK === k) sortA = !sortA; else { sortK = k; sortA = true; } renderTable(); }
 
 // ── ZOEKVELD-PLACEHOLDER: korter op smalle schermen ────────────
@@ -753,7 +825,7 @@ function sb(k) { if (sortK === k) sortA = !sortA; else { sortK = k; sortA = true
   const mq = window.matchMedia('(max-width: 640px)');
   const apply = () => {
     const el = document.getElementById('srch');
-    if (el) el.placeholder = mq.matches ? 'Zoeken…' : 'Zoek naam, IPN, leverancier... ( / )';
+    if (el) el.placeholder = mq.matches ? 'Zoek onderdeel' : 'Zoek naam, IPN, leverancier... ( / )';
   };
   apply();
   (mq.addEventListener ? mq.addEventListener('change', apply) : mq.addListener(apply));
@@ -784,12 +856,12 @@ function renderCards(list) {
   list = list || filtered();
   const cl = document.getElementById('cardList');
   if (!cl) return;
-  if (!list.length) { cl.innerHTML = '<div class="empty"><div class="big">🔍</div><p>Geen onderdelen gevonden</p></div>'; return; }
+  if (!list.length) { cl.innerHTML = '<div class="empty"><div class="big">🔍</div><p>Geen onderdelen gevonden</p>' + emptyActionsHTML() + '</div>'; return; }
   hlPrep();
   const shown = list.slice(0, _cap(list.length));
   cl.innerHTML = shown.map(p => {
     const q = p.stock || 0, qc = qClass(q, p.minStock), s = selId === p.id ? 'sel' : '';
-    const img = p.img ? `<img class="card-img" src="${esc(p.img)}">` : `<div class="card-img-ph">📦</div>`;
+    const img = p.img ? `<img class="card-img" src="${esc(p.img)}">` : `<button type="button" class="card-img-ph ph-add" title="Foto toevoegen" aria-label="Foto toevoegen" onclick="event.stopPropagation();quickPhoto(${p.id})">📦</button>`;
     return `<div class="card-row" data-id="${p.id}">
   <div class="card-swipe">
     <button class="sw-edit" onclick="swipeDo(event,'edit',${p.id})">✏<span>Bewerk</span></button>
@@ -797,10 +869,10 @@ function renderCards(list) {
   </div>
   <div class="card ${s}" tabindex="0" onclick="selPart(${p.id})">
   ${img}
-  <div style="min-width:0">
+  <div class="u-minw-0">
     <div class="card-name">${hl(p.name)}</div>
     <div class="card-sub">${hl(p.IPN || p.desc || '')}</div>
-    <div class="card-loc">${esc(loc(p.locId))}</div>
+    <div class="card-loc">${esc(loc(p.locId))}${p.catId ? `<span class="card-cat">${esc(cat(p.catId))}</span>` : ''}</div>
   </div>
   <div class="card-qty">${qtyHTML(p)}</div>
 </div></div>`;
@@ -897,9 +969,9 @@ function selPart(id) {
     if (!supp) return null;
     const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(supp.color || '#888')};margin-right:4px"></span>`;
     const name = `${dot}${esc(supp.name)}`;
-    const sku = s.sku ? ` <span style="color:var(--text3)">${esc(s.sku)}</span>` : '';
-    const price = s.price ? ` <span style="color:var(--green)">€${s.price.toFixed(2)}</span>` : '';
-    const link = s.link ? `<a href="${esc(s.link)}" target="_blank" style="color:var(--acc2);margin-left:4px;font-size:11px">↗</a>` : '';
+    const sku = s.sku ? ` <span class="u-c-text3">${esc(s.sku)}</span>` : '';
+    const price = s.price ? ` <span class="u-c-green">€${s.price.toFixed(2)}</span>` : '';
+    const link = s.link ? `<a class="u-c-acc2 u-ml-4px u-fs-11px" href="${esc(s.link)}" target="_blank">↗</a>` : '';
     const txt = `${name}${sku}${price}${link}`;
     return txt;
   }).filter(Boolean);
@@ -911,24 +983,24 @@ function selPart(id) {
   const sellPrice = p.sellPrice || 0;
   const margin = bestPrice && sellPrice ? ((sellPrice - bestPrice.price) / bestPrice.price * 100) : 0;
 
-  const priceBlockHtml = `<div style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:10px">
-    ${allPrices.length === 0 ? `<div style="color:var(--text3);font-size:12px">Geen inkoopprijs bekend — <a href="#" onclick="openEdit(${p.id});return false" style="color:var(--acc2)">voeg toe</a></div>` : ''}
+  const priceBlockHtml = `<div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-10px-12px u-mb-10px">
+    ${allPrices.length === 0 ? `<div class="u-c-text3 u-fs-12px">Geen inkoopprijs bekend — <a class="u-c-acc2" href="#" onclick="openEdit(${p.id});return false">voeg toe</a></div>` : ''}
     ${allPrices.map((s, i) => {
     const supp = suppById(s.suppId);
     const dot = supp ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(supp.color || '#888')};margin-right:5px;flex-shrink:0"></span>` : '';
-    const badge = i === 0 && allPrices.length > 1 ? `<span style="font-size:9px;background:var(--green);color:#fff;padding:1px 5px;border-radius:4px;margin-left:4px">goedkoopst</span>` : '';
-    const skuTxt = s.sku ? `<span style="color:var(--text3);font-size:11px"> · ${esc(s.sku)}</span>` : '';
-    const linkBtn = s.link ? `<a href="${esc(s.link)}" target="_blank" style="color:var(--acc2);font-size:11px;margin-left:auto">↗ bestel</a>` : '';
+    const badge = i === 0 && allPrices.length > 1 ? `<span class="u-fs-11px u-bg-green u-c-fff u-p-1px-5px u-br-4px u-ml-4px">goedkoopst</span>` : '';
+    const skuTxt = s.sku ? `<span class="u-c-text3 u-fs-11px"> · ${esc(s.sku)}</span>` : '';
+    const linkBtn = s.link ? `<a class="u-c-acc2 u-fs-11px u-ml-auto" href="${esc(s.link)}" target="_blank">↗ bestel</a>` : '';
     return `<div style="display:flex;align-items:center;gap:4px;padding:3px 0;${i > 0 ? 'border-top:1px solid var(--border);' : ''}">
-        ${dot}<span style="flex:1;font-size:12px">${supp ? esc(supp.name) : '?'}${skuTxt}${badge}</span>
-        <span style="font-weight:700;color:var(--green);font-size:14px">€${s.price.toFixed(2)}</span>
+        ${dot}<span class="u-fx-1 u-fs-12px">${supp ? esc(supp.name) : '?'}${skuTxt}${badge}</span>
+        <span class="u-fw-700 u-c-green u-fs-14px">€${s.price.toFixed(2)}</span>
         ${linkBtn}
       </div>`;
   }).join('')}
-    ${allPrices.length > 0 ? `<div style="display:flex;gap:12px;margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;flex-wrap:wrap">
-      <span style="color:var(--text3)">Voorraadwaarde: <b style="color:var(--text)">€${stockVal.toFixed(2)}</b></span>
-      ${sellPrice > 0 ? `<span style="color:var(--text3)">Verkoop: <b style="color:var(--acc2)">€${sellPrice.toFixed(2)}</b></span>` : ''}
-      ${margin > 0 ? `<span style="color:var(--text3)">Marge: <b style="color:var(--green)">${margin.toFixed(0)}%</b></span>` : ''}
+    ${allPrices.length > 0 ? `<div class="u-gap-12px u-mt-6px u-pt-6px u-bdt-1px-solid-border u-fs-11px u-fwr-wrap" style="display:flex">
+      <span class="u-c-text3">Voorraadwaarde: <b class="u-c-text">€${stockVal.toFixed(2)}</b></span>
+      ${sellPrice > 0 ? `<span class="u-c-text3">Verkoop: <b class="u-c-acc2">€${sellPrice.toFixed(2)}</b></span>` : ''}
+      ${margin > 0 ? `<span class="u-c-text3">Marge: <b class="u-c-green">${margin.toFixed(0)}%</b></span>` : ''}
     </div>` : ''}
   </div>`;
 
@@ -936,7 +1008,7 @@ function selPart(id) {
   const rows = [
     ...(p.extraLocs?.length ? [['Extra locaties', p.extraLocs.map(id => loc(id)).join(', ')]] : []),
     p.expiryDate ? ['Verloopdatum', expiryHtml(p.expiryDate)] : null,
-    p.link ? ['Link', `<a href="${esc(p.link)}" target="_blank" style="color:var(--acc2)">${esc(p.link.replace(/https?:\/\//, '').substring(0, 32))}…</a>`] : null,
+    p.link ? ['Link', `<a class="u-c-acc2" href="${esc(p.link)}" target="_blank">${esc(p.link.replace(/https?:\/\//, '').substring(0, 32))}…</a>`] : null,
   ].filter(Boolean);
 
   // Gebruikt in projecten
@@ -946,8 +1018,8 @@ function selPart(id) {
   document.getElementById('dBody').innerHTML =
     priceBlockHtml +
     rows.map(([l, v]) => `<div class="dr"><span class="dl">${l}</span><span class="dv">${v}</span></div>`).join('') +
-    (usedInProjects.length ? `<div class="dr"><span class="dl">In projecten</span><span class="dv">${usedInProjects.map(proj =>
-      `<span style="font-size:11px;background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:1px 7px;margin:1px 2px;display:inline-block;cursor:pointer" onclick="openProjectsModal();openProjectDetail(${proj.id})">${esc(proj.name)}${proj.version ? ' ' + esc(proj.version) : ''}</span>`
+    (usedInProjects.length ? `<div class="dr dr-proj"><span class="dl">In projecten</span><span class="dv">${usedInProjects.map(proj =>
+      `<span class="u-fs-11px u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-1px-7px u-m-1px-2px u-cur-pointer" style="display:inline-block" onclick="openProjectsModal();openProjectDetail(${proj.id})">${esc(proj.name)}${proj.version ? ' ' + esc(proj.version) : ''}</span>`
     ).join('')
       }</span></div>` : '') +
     tagsHtml(p) +
@@ -976,7 +1048,6 @@ function selPart(id) {
   toggleAdjPrice(false);
   document.getElementById('det').classList.add('open');
   document.body.classList.add('detail-open');
-  if (window.innerWidth <= 640) history.pushState({ det: id }, '');
   addRecent(id);
   renderTable();
 }
@@ -988,7 +1059,6 @@ function closeDet() {
   selId = null;
   renderTable();
 }
-window.addEventListener('popstate', () => { if (selId) closeDet(); });
 
 // ── VERLOOPDATUM HELPERS ──────────────────────────────────────
 function expiryHtml(dateStr) {
@@ -997,11 +1067,11 @@ function expiryHtml(dateStr) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = Math.round((d - now) / (1000 * 86400));
   const fmt = d.toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
-  if (days < 0) return `<span style="color:var(--red);font-weight:700">⚠ Verlopen! (${fmt})</span>`;
-  if (days === 0) return `<span style="color:var(--red);font-weight:700">⚠ Verloopt vandaag</span>`;
-  if (days <= 7) return `<span style="color:var(--red)">⚠ ${fmt} (over ${days}d)</span>`;
-  if (days <= 30) return `<span style="color:var(--orange)">⏰ ${fmt} (over ${days}d)</span>`;
-  return `<span style="color:var(--text2)">${fmt}</span>`;
+  if (days < 0) return `<span class="u-c-red u-fw-700">⚠ Verlopen! (${fmt})</span>`;
+  if (days === 0) return `<span class="u-c-red u-fw-700">⚠ Verloopt vandaag</span>`;
+  if (days <= 7) return `<span class="u-c-red">⚠ ${fmt} (over ${days}d)</span>`;
+  if (days <= 30) return `<span class="u-c-orange">⏰ ${fmt} (over ${days}d)</span>`;
+  return `<span class="u-c-text2">${fmt}</span>`;
 }
 
 function getExpiryStatus(dateStr) {
@@ -1034,19 +1104,19 @@ function showExpiryList() {
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:520px">
+  modal.innerHTML = `<div class="u-w-520px modal">
 <div class="mhdr"><h3>⏰ Verloopdatums</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
-<div class="mbdy" style="padding:0">
+<div class="u-p-0 mbdy">
   ${expiring.length ? expiring.map(p => `
-    <div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);cursor:pointer" onclick="this.closest('.overlay').remove();selPart(${p.id})">
-      ${p.img ? `<img src="${esc(p.img)}" style="width:32px;height:32px;border-radius:4px;object-fit:cover;flex-shrink:0">` : `<div style="width:32px;height:32px;border-radius:4px;background:var(--surf2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0">📦</div>`}
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:13px;color:var(--text)">${esc(p.name)}</div>
-        <div style="font-size:11px;color:var(--text3)">${esc(loc(p.locId))}</div>
+    <div class="u-ai-center u-gap-10px u-p-10px-16px u-bdb-1px-solid-border u-cur-pointer" style="display:flex" onclick="this.closest('.overlay').remove();selPart(${p.id})">
+      ${p.img ? `<img class="u-w-32px u-h-32px u-br-4px u-object-fit-cover u-fsh-0" src="${esc(p.img)}">` : `<div class="u-w-32px u-h-32px u-bg-surf2 u-bd-1px-solid-border u-ai-center u-jc-center u-fs-14px u-fsh-0" style="display:flex">📦</div>`}
+      <div class="u-fx-1 u-minw-0">
+        <div class="u-fw-600 u-fs-13px u-c-text">${esc(p.name)}</div>
+        <div class="u-fs-11px u-c-text3">${esc(loc(p.locId))}</div>
       </div>
-      <div style="text-align:right;flex-shrink:0">${expiryHtml(p.expiryDate)}</div>
+      <div class="u-ta-right u-fsh-0">${expiryHtml(p.expiryDate)}</div>
     </div>`).join('')
-      : '<div class="empty" style="padding:40px"><div class="big">✅</div><p>Geen verlopen onderdelen</p></div>'}
+      : '<div class="u-p-40px empty"><div class="big">✅</div><p>Geen verlopen onderdelen</p></div>'}
 </div>
   </div>`;
   document.body.appendChild(modal);
@@ -1055,17 +1125,17 @@ function showExpiryList() {
 // ── INLINE NOTITIE IN DETAILPANEEL ────────────────────────────
 function inlineNotesHtml(p) {
   const notes = p.notes || '';
-  return `<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
-  <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)">Notities</span>
-  <button onclick="toggleInlineNotes()" id="inlineNotesToggle" style="background:none;border:none;color:var(--text3);font-size:11px;cursor:pointer;padding:1px 5px">✏ bewerk</button>
+  return `<div class="u-mt-10px u-bdt-1px-solid-border u-pt-10px">
+<div class="u-ai-center u-jc-space-between u-mb-5px" style="display:flex">
+  <span class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2">Notities</span>
+  <button class="u-bd-none u-c-acc2 u-fs-11px u-cur-pointer u-p-1px-5px" onclick="toggleInlineNotes()" id="inlineNotesToggle" style="background:none">✏ bewerk</button>
 </div>
-<div id="inlineNotesView" style="font-size:12px;color:var(--text2);white-space:pre-wrap;line-height:1.5;min-height:20px;cursor:text" onclick="toggleInlineNotes()">${notes ? esc(notes) : '<span style="color:var(--text3);font-style:italic">Klik om notitie toe te voegen…</span>'}</div>
-<div id="inlineNotesEdit" style="display:none;flex-direction:column;gap:6px">
-  <textarea id="inlineNotesTA" style="width:100%;min-height:80px;background:var(--surf2);border:1px solid var(--acc);border-radius:var(--r);color:var(--text);font-family:'Inter',sans-serif;font-size:12px;padding:7px 9px;outline:none;resize:vertical;line-height:1.5">${esc(notes)}</textarea>
-  <div style="display:flex;gap:6px;justify-content:flex-end">
-    <button class="btn sec" style="font-size:11px;padding:4px 10px" onclick="cancelInlineNotes()">Annuleer</button>
-    <button class="btn" style="font-size:11px;padding:4px 10px" onclick="saveInlineNotes()">💾 Opslaan</button>
+<div class="u-fs-12px u-c-text2 u-ws-pre-wrap u-lh-1_5 u-minh-20px u-cur-text" id="inlineNotesView" onclick="toggleInlineNotes()">${notes ? esc(notes) : '<span class="u-c-text3 u-font-style-italic">Klik om notitie toe te voegen…</span>'}</div>
+<div class="u-fd-column u-gap-6px" id="inlineNotesEdit" style="display:none">
+  <textarea class="u-w-100pct u-minh-80px u-bd-1px-solid-acc u-br-r u-c-text u-ff-Inter-sans-serif u-fs-12px u-p-7px-9px u-outline-none u-resize-vertical u-lh-1_5" id="inlineNotesTA" style="background:var(--surf2)">${esc(notes)}</textarea>
+  <div class="u-gap-6px u-jc-flex-end" style="display:flex">
+    <button class="u-fs-11px u-p-4px-10px btn sec" onclick="cancelInlineNotes()">Annuleer</button>
+    <button class="u-fs-11px u-p-4px-10px btn" onclick="saveInlineNotes()">💾 Opslaan</button>
   </div>
 </div>
   </div>`;
@@ -1131,13 +1201,13 @@ function renderPdfList() {
   const p = parts.find(x => x.id === selId); if (!p) return;
   const docs = p.docs || [];
   const el = document.getElementById('pdfList');
-  if (!docs.length) { el.innerHTML = '<p style="font-size:12px;color:var(--text3);text-align:center;padding:20px 0">Nog geen datasheets</p>'; return; }
+  if (!docs.length) { el.innerHTML = '<p class="u-fs-12px u-c-text3 u-ta-center u-p-20px-0">Nog geen datasheets</p>'; return; }
   el.innerHTML = docs.map((d, i) => `
 <div class="pdf-item">
   <span class="pdf-icon">📄</span>
-  <a class="pdf-name" href="${esc(d.url)}" target="_blank" style="color:var(--acc2);text-decoration:none">${esc(d.name)}</a>
+  <a class="u-c-acc2 u-td-none pdf-name" href="${esc(d.url)}" target="_blank">${esc(d.name)}</a>
   <span class="pdf-size">${d.size || ''}</span>
-  <button class="abtn del" onclick="deletePdf(${i})" style="font-size:11px">✕</button>
+  <button class="u-fs-11px abtn del" onclick="deletePdf(${i})">✕</button>
 </div>`).join('');
 }
 
@@ -1199,6 +1269,7 @@ async function startScan() {
   stopScan();
   const u = scanUI(), video = scanEl(u, 'video'), resultEl = scanEl(u, 'result');
   resultEl.style.display = 'none';
+  video.style.display = '';
   if (!navigator.mediaDevices?.getUserMedia) {
     resultEl.textContent = 'Camera is alleen beschikbaar via https (of localhost). Typ of scan de code met een USB-scanner.';
     resultEl.style.display = '';
@@ -1236,7 +1307,12 @@ async function startScan() {
       }, 250);
     }
   } catch (e) {
-    toast('⚠ Geen cameratoegang: ' + e.message);
+    console.warn('Camera:', e);
+    resultEl.textContent = e.name === 'NotAllowedError'
+      ? 'Geen toestemming voor de camera. Sta dit toe in je browser, of typ de code.'
+      : 'Geen camera beschikbaar. Typ de code, of scan met een USB-scanner.';
+    resultEl.style.display = '';
+    video.style.display = 'none';
   }
 }
 
@@ -1269,16 +1345,16 @@ async function scanByPhoto(input) {
       if (!hits.length) hits = act.map(p => ({ p, sc: toks.reduce((n, t) => n + (fuzzyMatch(p, t, [t]) > 0 ? 1 : 0), 0) })).filter(x => x.sc > 0);
       hits = hits.sort((a, b) => b.sc - a.sc).slice(0, 4);
       const n = it.quantity || 1;
-      html += `<div style="margin:6px 0 2px"><b>${esc(it.name)}</b>${it.value ? ' · ' + esc(it.value) : ''}${it.quantity != null ? ` <span style="color:var(--text3)">(${it.quantity} st ${it.quantity_basis === 'geteld' ? 'geteld' : 'geschat'})</span>` : ''}</div>`;
-      if (!hits.length) html += '<div style="color:var(--text3);font-size:12px">Geen overeenkomst in je voorraad.</div>';
+      html += `<div class="u-m-6px-0-2px"><b>${esc(it.name)}</b>${it.value ? ' · ' + esc(it.value) : ''}${it.quantity != null ? ` <span class="u-c-text3">(${it.quantity} st ${it.quantity_basis === 'geteld' ? 'geteld' : 'geschat'})</span>` : ''}</div>`;
+      if (!hits.length) html += '<div class="u-c-text3 u-fs-12px">Geen overeenkomst in je voorraad.</div>';
       hits.forEach(h => {
         const k = window._photoHits.push(h.p.id) - 1;
-        html += `<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:12px">
-          <span style="flex:1;min-width:0">${esc(h.p.name)} <span style="color:var(--text3)">· ${h.p.stock || 0} st · ${esc(loc(h.p.locId))}</span></span>
-          <button class="btn sec" style="font-size:11px" onclick="photoHitOpen(${k})">Open</button>
-          <input type="number" id="phq${k}" value="${n}" min="1" style="width:52px;font-size:11px" aria-label="Aantal">
-          <button class="btn sec" style="font-size:11px" onclick="photoHitAdj(${k},-1)">−</button>
-          <button class="btn sec" style="font-size:11px" onclick="photoHitAdj(${k},1)">+</button></div>`;
+        html += `<div class="u-ai-center u-gap-6px u-p-3px-0 u-fs-12px" style="display:flex">
+          <span class="u-fx-1 u-minw-0">${esc(h.p.name)} <span class="u-c-text3">· ${h.p.stock || 0} st · ${esc(loc(h.p.locId))}</span></span>
+          <button class="u-fs-11px btn sec" onclick="photoHitOpen(${k})">Open</button>
+          <input class="u-w-52px u-fs-11px" type="number" id="phq${k}" value="${n}" min="1" aria-label="Aantal">
+          <button class="u-fs-11px btn sec" onclick="photoHitAdj(${k},-1)">−</button>
+          <button class="u-fs-11px btn sec" onclick="photoHitAdj(${k},1)">+</button></div>`;
       });
     });
     resultEl.innerHTML = html;
@@ -1374,8 +1450,8 @@ async function setStock() {
 function setImgPreview(src) {
   document.getElementById('peImg').value = src;
   document.getElementById('iPreviewInner').innerHTML = src
-    ? `<img src="${esc(src)}" style="width:72px;height:72px;object-fit:cover;display:block">`
-    : `<span style="font-size:22px">🖼</span><span style="font-size:9px;color:var(--text3)">Foto</span>`;
+    ? `<img class="u-w-72px u-h-72px u-object-fit-cover" src="${esc(src)}" style="display:block">`
+    : `<span class="u-fs-24px imgph">🖼</span><span class="u-fs-11px u-c-text3">Foto</span>`;
   document.getElementById('imgClearBtn').style.display = src ? '' : 'none';
 }
 
@@ -1420,7 +1496,7 @@ async function openMediaPicker() {
   document.getElementById('mediaPickOvl').classList.add('open');
   // Load media if not yet loaded
   if (!_mediaFiles.length) {
-    document.getElementById('mpGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--text3)"><i class="spin">⟳</i> Laden…</div>';
+    document.getElementById('mpGrid').innerHTML = '<div class="u-grid-column-1-1 u-ta-center u-p-30px u-c-text3"><i class="spin">⟳</i> Laden…</div>';
     _mediaFiles = await api('/api/media');
   }
   renderMediaPicker();
@@ -1433,13 +1509,13 @@ function renderMediaPicker() {
   const q = (document.getElementById('mpSrch').value || '').toLowerCase();
   const list = _mediaFiles.filter(f => imgs.includes(f.ext) && (!q || f.name.toLowerCase().includes(q)));
   if (!list.length) {
-    document.getElementById('mpGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--text3)">Geen afbeeldingen gevonden</div>';
+    document.getElementById('mpGrid').innerHTML = '<div class="u-grid-column-1-1 u-ta-center u-p-30px u-c-text3">Geen afbeeldingen gevonden</div>';
     return;
   }
   document.getElementById('mpGrid').innerHTML = list.map(f => `
-<div onclick="pickMedia('${esc(f.url)}')" style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:all .15s" onmouseover="this.style.borderColor='var(--acc)'" onmouseout="this.style.borderColor='var(--border)'">
-  <img src="${esc(f.url)}" loading="lazy" style="width:100%;height:80px;object-fit:cover;display:block">
-  <div style="padding:4px 6px;font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</div>
+<div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-ov-hidden u-cur-pointer u-transition-all-_15s" onclick="pickMedia('${esc(f.url)}')" onmouseover="this.style.borderColor='var(--acc)'" onmouseout="this.style.borderColor='var(--border)'">
+  <img class="u-w-100pct u-h-80px u-object-fit-cover" src="${esc(f.url)}" loading="lazy" style="display:block">
+  <div class="u-p-4px-6px u-fs-11px u-ff-mono u-c-text2 u-ws-nowrap u-ov-hidden u-to-ellipsis">${esc(f.name)}</div>
 </div>`).join('');
 }
 
@@ -1509,19 +1585,19 @@ async function suggestCategory() {
   const resEl = document.getElementById('catSuggestResult');
   const name = document.getElementById('peName').value.trim();
   const desc = document.getElementById('peDesc').value.trim();
-  if (!name && !desc) { resEl.innerHTML = '<span style="color:var(--red)">Vul eerst een naam of beschrijving in.</span>'; return; }
+  if (!name && !desc) { resEl.innerHTML = '<span class="u-c-red">Vul eerst een naam of beschrijving in.</span>'; return; }
   btn.disabled = true; btn.textContent = '⏳ Bezig…';
   resEl.innerHTML = '';
   try {
     const r = await api('/api/ai/suggest-category', 'POST', { name, desc });
     if (!r.category_id) {
-      resEl.innerHTML = '<span style="color:var(--text3)">Geen passende categorie gevonden.</span>';
+      resEl.innerHTML = '<span class="u-c-text3">Geen passende categorie gevonden.</span>';
       return;
     }
-    resEl.innerHTML = `<span style="color:var(--text2)">Suggestie: <b>${esc(r.category_name)}</b> (${esc(r.confidence)})</span>
-  <button type="button" onclick="document.getElementById('peCat').value='${r.category_id}';document.getElementById('catSuggestResult').innerHTML='✅ Toegepast'" style="margin-left:6px;background:none;border:1px solid var(--acc);border-radius:4px;color:var(--acc);font-size:10px;padding:2px 6px;cursor:pointer">Gebruiken</button>`;
+    resEl.innerHTML = `<span class="u-c-text2">Suggestie: <b>${esc(r.category_name)}</b> (${esc(r.confidence)})</span>
+  <button class="u-ml-6px u-bg-none u-bd-1px-solid-acc u-br-4px u-c-acc-text u-fs-11px u-p-2px-6px u-cur-pointer" type="button" onclick="document.getElementById('peCat').value='${r.category_id}';document.getElementById('catSuggestResult').innerHTML='✅ Toegepast'">Gebruiken</button>`;
   } catch (e) {
-    resEl.innerHTML = `<span style="color:var(--red)">⚠ ${esc(e.message)}</span>`;
+    resEl.innerHTML = `<span class="u-c-red">⚠ ${esc(e.message)}</span>`;
   } finally {
     btn.disabled = false; btn.textContent = '🤖 Suggereer categorie';
   }
@@ -1533,21 +1609,21 @@ async function checkAiDuplicate() {
   const name = document.getElementById('peName').value.trim();
   const desc = document.getElementById('peDesc').value.trim();
   const IPN = document.getElementById('peIPN').value.trim();
-  if (!name) { resEl.innerHTML = '<p style="color:var(--red)">Vul eerst een naam in.</p>'; return; }
+  if (!name) { resEl.innerHTML = '<p class="u-c-red">Vul eerst een naam in.</p>'; return; }
   btn.disabled = true; btn.textContent = '⏳ Checken…';
   resEl.innerHTML = '';
   try {
     const r = await api('/api/ai/check-duplicate', 'POST', { name, desc, IPN });
     if (r.none_found || !r.duplicates.length) {
-      resEl.innerHTML = '<p style="color:var(--green,#4caf50);padding:6px 0">✅ Geen waarschijnlijke duplicaten gevonden.</p>';
+      resEl.innerHTML = '<p class="u-c-green-4caf50 u-p-6px-0">✅ Geen waarschijnlijke duplicaten gevonden.</p>';
     } else {
-      resEl.innerHTML = `<div style="padding:6px 0;display:flex;flex-direction:column;gap:4px">
-    <div style="color:var(--red);font-weight:600">⚠ Mogelijke duplicaten gevonden:</div>
-    ${r.duplicates.map(d => `<div style="color:var(--text2)">• <b>${esc(d.name)}</b>${d.IPN ? ' (IPN: ' + esc(d.IPN) + ')' : ''} — ${esc(d.reason)}</div>`).join('')}
+      resEl.innerHTML = `<div class="u-p-6px-0 u-fd-column u-gap-4px" style="display:flex">
+    <div class="u-c-red u-fw-600">⚠ Mogelijke duplicaten gevonden:</div>
+    ${r.duplicates.map(d => `<div class="u-c-text2">• <b>${esc(d.name)}</b>${d.IPN ? ' (IPN: ' + esc(d.IPN) + ')' : ''} — ${esc(d.reason)}</div>`).join('')}
   </div>`;
     }
   } catch (e) {
-    resEl.innerHTML = `<p style="color:var(--red)">⚠ ${esc(e.message)}</p>`;
+    resEl.innerHTML = `<p class="u-c-red">⚠ ${esc(e.message)}</p>`;
   } finally {
     btn.disabled = false; btn.textContent = '🔍 AI-duplicaatcheck';
   }
@@ -1574,7 +1650,7 @@ async function runAiLookup() {
   const name = document.getElementById('peName').value.trim();
   const link = document.getElementById('peLink').value.trim();
   if (!query && !name) {
-    resultEl.innerHTML = '<p style="color:var(--red);font-size:12px">Vul een naam in het formulier in, of typ een zoekterm.</p>';
+    resultEl.innerHTML = '<p class="u-c-red u-fs-12px">Vul een naam in het formulier in, of typ een zoekterm.</p>';
     return;
   }
   btn.disabled = true; btn.textContent = '⏳ Zoeken…';
@@ -1585,7 +1661,7 @@ async function runAiLookup() {
     _aiLookupResult = r;
     renderAiResult(r);
   } catch (e) {
-    resultEl.innerHTML = `<p style="color:var(--red);font-size:12px">⚠ ${esc(e.message)}</p>`;
+    resultEl.innerHTML = `<p class="u-c-red u-fs-12px">⚠ ${esc(e.message)}</p>`;
   } finally {
     btn.disabled = false; btn.textContent = '🔍 Zoek met AI';
   }
@@ -1618,14 +1694,14 @@ async function handleAiPhoto(input) {
   _aiPhotoFile = file;
   const resultEl = document.getElementById('aiResult');
   document.getElementById('aiApplyBtn').style.display = 'none';
-  resultEl.innerHTML = '<p style="color:var(--text2);font-size:12px">⏳ Foto analyseren…</p>';
+  resultEl.innerHTML = '<p class="u-c-text2 u-fs-12px">⏳ Foto analyseren…</p>';
   try {
     const { b64, mime } = await shrinkForAi(file);
     const r = await api('/api/ai/photo-lookup', 'POST', { image_base64: b64, mime_type: mime });
     _aiLookupResult = r;
     renderAiResult(r);
   } catch (e) {
-    resultEl.innerHTML = `<p style="color:var(--red);font-size:12px">⚠ ${esc(e.message)}</p>`;
+    resultEl.innerHTML = `<p class="u-c-red u-fs-12px">⚠ ${esc(e.message)}</p>`;
   } finally {
     input.value = '';
   }
@@ -1645,57 +1721,57 @@ function renderAiResult(r) {
   const curStock = parseInt(document.getElementById('peStock').value) || 0;
   const hasAny = r.value || r.brand || r.package || r.datasheet_url || r.extra_info || r.name || r.category_id || r.quantity != null;
   if (!r.found && !hasAny) {
-    resultEl.innerHTML = '<p style="color:var(--text3);font-size:12px">Geen specificaties gevonden. Pas de zoekterm aan of probeer een duidelijkere foto.</p>';
+    resultEl.innerHTML = '<p class="u-c-text3 u-fs-12px">Geen specificaties gevonden. Pas de zoekterm aan of probeer een duidelijkere foto.</p>';
     return;
   }
   resultEl.innerHTML = `
-  <div style="display:flex;flex-direction:column;gap:10px">
-    ${r.multiple_types ? `<div style="font-size:12px;color:var(--orange,#e8a33d)">⚠ Er staan meerdere soorten onderdelen op de foto. Hieronder staat alleen het duidelijkste soort; maak per soort een aparte foto voor het beste resultaat.</div>` : ''}
-    ${r.quantity != null ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseQty" ${curStock > 0 ? '' : 'checked'} style="width:16px;height:16px;margin-top:1px">
-      <span><b>Aantal:</b> ${r.quantity} stuks (${r.quantity_basis === 'geteld' ? 'geteld' : 'geschat — controleer even'})<br><span style="color:var(--text3)">${curStock > 0 ? 'vervangt de huidige voorraad (' + curStock + ')' : 'wordt ingevuld als Voorraad'}</span></span>
-    </label>` : (r.found ? `<div style="font-size:12px;color:var(--text3)">Aantal: niet te bepalen op de foto — vul de voorraad zelf in.</div>` : '')}
-    ${_aiPhotoFile ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUsePhoto" ${document.getElementById('peImg').value ? '' : 'checked'} style="width:16px;height:16px;margin-top:1px">
-      <span><b>Foto:</b> deze foto ook als onderdeelfoto gebruiken<br><span style="color:var(--text3)">${document.getElementById('peImg').value ? 'vervangt de huidige foto' : 'er is nog geen foto'}</span></span>
+  <div class="u-fd-column u-gap-10px" style="display:flex">
+    ${r.multiple_types ? `<div class="u-fs-12px u-c-orange-e8a33d">⚠ Er staan meerdere soorten onderdelen op de foto. Hieronder staat alleen het duidelijkste soort; maak per soort een aparte foto voor het beste resultaat.</div>` : ''}
+    ${r.quantity != null ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseQty" ${curStock > 0 ? '' : 'checked'}>
+      <span><b>Aantal:</b> ${r.quantity} stuks (${r.quantity_basis === 'geteld' ? 'geteld' : 'geschat — controleer even'})<br><span class="u-c-text3">${curStock > 0 ? 'vervangt de huidige voorraad (' + curStock + ')' : 'wordt ingevuld als Voorraad'}</span></span>
+    </label>` : (r.found ? `<div class="u-fs-12px u-c-text3">Aantal: niet te bepalen op de foto — vul de voorraad zelf in.</div>` : '')}
+    ${_aiPhotoFile ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUsePhoto" ${document.getElementById('peImg').value ? '' : 'checked'}>
+      <span><b>Foto:</b> deze foto ook als onderdeelfoto gebruiken<br><span class="u-c-text3">${document.getElementById('peImg').value ? 'vervangt de huidige foto' : 'er is nog geen foto'}</span></span>
     </label>` : ''}
-    ${r.name ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseName" ${curName ? '' : 'checked'} style="width:16px;height:16px;margin-top:1px">
-      <span><b>Naam:</b> ${esc(r.name)}<br><span style="color:var(--text3)">${curName ? 'vervangt huidige naam: ' + esc(curName) : 'wordt ingevuld als Naam'}</span></span>
+    ${r.name ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseName" ${curName ? '' : 'checked'}>
+      <span><b>Naam:</b> ${esc(r.name)}<br><span class="u-c-text3">${curName ? 'vervangt huidige naam: ' + esc(curName) : 'wordt ingevuld als Naam'}</span></span>
     </label>` : ''}
-    ${r.category_id ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseCategory" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Categorie:</b> ${esc(r.category_name)}${r.confidence ? ' (' + esc(r.confidence) + ')' : ''}<br><span style="color:var(--text3)">wordt ingesteld als Categorie</span></span>
+    ${r.category_id ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseCategory" checked>
+      <span><b>Categorie:</b> ${esc(r.category_name)}${r.confidence ? ' (' + esc(r.confidence) + ')' : ''}<br><span class="u-c-text3">wordt ingesteld als Categorie</span></span>
     </label>` : ''}
-    ${r.value ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseValue" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Waarde:</b> ${esc(r.value)}<br><span style="color:var(--text3)">wordt toegevoegd aan Beschrijving</span></span>
+    ${r.value ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseValue" checked>
+      <span><b>Waarde:</b> ${esc(r.value)}<br><span class="u-c-text3">wordt toegevoegd aan Beschrijving</span></span>
     </label>` : ''}
-    ${r.brand ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseBrand" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Merk:</b> ${esc(r.brand)}<br><span style="color:var(--text3)">wordt toegevoegd aan Beschrijving</span></span>
+    ${r.brand ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseBrand" checked>
+      <span><b>Merk:</b> ${esc(r.brand)}<br><span class="u-c-text3">wordt toegevoegd aan Beschrijving</span></span>
     </label>` : ''}
-    ${r.package ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUsePackage" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Package:</b> ${esc(r.package)}<br><span style="color:var(--text3)">wordt toegevoegd aan Beschrijving</span></span>
+    ${r.package ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUsePackage" checked>
+      <span><b>Package:</b> ${esc(r.package)}<br><span class="u-c-text3">wordt toegevoegd aan Beschrijving</span></span>
     </label>` : ''}
-    ${r.datasheet_url ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseDatasheet" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Datasheet:</b> <a href="${esc(r.datasheet_url)}" target="_blank" style="color:var(--acc2)">${esc(r.datasheet_url)}</a><br>
-      <span style="color:var(--text3)">${curLink ? 'Product link staat al ingevuld — datasheet gaat naar Notities' : 'wordt ingevuld bij Product link'}</span></span>
+    ${r.datasheet_url ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseDatasheet" checked>
+      <span><b>Datasheet:</b> <a class="u-c-acc2" href="${esc(r.datasheet_url)}" target="_blank">${esc(r.datasheet_url)}</a><br>
+      <span class="u-c-text3">${curLink ? 'Product link staat al ingevuld — datasheet gaat naar Notities' : 'wordt ingevuld bij Product link'}</span></span>
     </label>` : ''}
-    ${r.extra_info ? `<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;font-weight:normal">
-      <input type="checkbox" id="aiUseExtra" checked style="width:16px;height:16px;margin-top:1px">
-      <span><b>Overige info:</b> ${esc(r.extra_info)}<br><span style="color:var(--text3)">wordt toegevoegd aan Notities</span></span>
+    ${r.extra_info ? `<label class="u-ai-flex-start u-gap-8px u-fs-12px u-cur-pointer u-fw-normal" style="display:flex">
+      <input class="u-w-16px u-h-16px u-mt-1px" type="checkbox" id="aiUseExtra" checked>
+      <span><b>Overige info:</b> ${esc(r.extra_info)}<br><span class="u-c-text3">wordt toegevoegd aan Notities</span></span>
     </label>` : ''}
-    ${(r.others || []).length ? `<div style="border-top:1px solid var(--border);padding-top:8px">
-      <div style="font-size:12px;font-weight:600;margin-bottom:6px">Ook op de foto (${r.others.length})</div>
-      ${r.others.map((o, i) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0">
-        <div style="flex:1;min-width:0"><b>${esc(o.name)}</b>${o.quantity != null ? ` · ${o.quantity} st (${o.quantity_basis === 'geteld' ? 'geteld' : 'geschat'})` : ''}
-        <div style="color:var(--text3);font-size:11px">${esc([o.value, o.brand, o.package].filter(Boolean).join(' · '))}</div></div>
-        <button class="btn sec" id="aiOther${i}" style="font-size:11px;white-space:nowrap" onclick="aiAddOther(${i})">➕ Als nieuw onderdeel</button></div>`).join('')}
+    ${(r.others || []).length ? `<div class="u-bdt-1px-solid-border u-pt-8px">
+      <div class="u-fs-12px u-fw-600 u-mb-6px">Ook op de foto (${r.others.length})</div>
+      ${r.others.map((o, i) => `<div class="u-ai-center u-gap-8px u-fs-12px u-p-4px-0" style="display:flex">
+        <div class="u-fx-1 u-minw-0"><b>${esc(o.name)}</b>${o.quantity != null ? ` · ${o.quantity} st (${o.quantity_basis === 'geteld' ? 'geteld' : 'geschat'})` : ''}
+        <div class="u-c-text3 u-fs-11px">${esc([o.value, o.brand, o.package].filter(Boolean).join(' · '))}</div></div>
+        <button class="u-fs-11px u-ws-nowrap btn sec" id="aiOther${i}" onclick="aiAddOther(${i})">➕ Als nieuw onderdeel</button></div>`).join('')}
     </div>` : ''}
-    <div style="font-size:11px;color:var(--text3);border-top:1px solid var(--border);padding-top:8px">
+    <div class="u-fs-11px u-c-text3 u-bdt-1px-solid-border u-pt-8px">
       Huidige beschrijving: ${curDesc ? esc(curDesc) : '<i>leeg</i>'}
     </div>
   </div>`;
@@ -1788,13 +1864,13 @@ function renderBulkCandidates() {
   const list = _bulkCandidates.filter(p => !q || p.name.toLowerCase().includes(q));
   const el = document.getElementById('bulkCandidateList');
   if (!list.length) {
-    el.innerHTML = '<p style="color:var(--text3);font-size:12px;padding:8px;text-align:center">Geen onderdelen gevonden zonder Package-info.</p>';
+    el.innerHTML = '<p class="u-c-text3 u-fs-12px u-p-8px u-ta-center">Geen onderdelen gevonden zonder Package-info.</p>';
     return;
   }
   el.innerHTML = list.map(p => `
-<label style="display:flex;align-items:center;gap:8px;font-size:12px;padding:3px 4px;cursor:pointer;font-weight:normal">
-  <input type="checkbox" data-bulkid="${p.id}" ${_bulkSelected.has(p.id) ? 'checked' : ''} onchange="toggleBulkSel(${p.id}, this.checked)" style="width:15px;height:15px">
-  <span>${esc(p.name)}${p.IPN ? ' <span style="color:var(--text3)">(' + esc(p.IPN) + ')</span>' : ''}</span>
+<label class="u-ai-center u-gap-8px u-fs-12px u-p-3px-4px u-cur-pointer u-fw-normal" style="display:flex">
+  <input class="u-w-15px u-h-15px" type="checkbox" data-bulkid="${p.id}" ${_bulkSelected.has(p.id) ? 'checked' : ''} onchange="toggleBulkSel(${p.id}, this.checked)">
+  <span>${esc(p.name)}${p.IPN ? ' <span class="u-c-text3">(' + esc(p.IPN) + ')</span>' : ''}</span>
 </label>`).join('');
 }
 
@@ -1825,15 +1901,15 @@ async function runBulkAiLookup() {
       const r = await api('/api/ai/lookup', 'POST', { name: p.name, link: p.link || '' });
       _bulkResults[p.id] = r;
       resultsEl.insertAdjacentHTML('beforeend', `
-    <label data-bulkresult="${p.id}" style="display:flex;align-items:flex-start;gap:8px;font-size:11px;border-bottom:1px solid var(--border);padding:4px 0;cursor:pointer;font-weight:normal">
-      <input type="checkbox" checked style="width:15px;height:15px;margin-top:1px">
+    <label class="u-ai-flex-start u-gap-8px u-fs-11px u-bdb-1px-solid-border u-p-4px-0 u-cur-pointer u-fw-normal" data-bulkresult="${p.id}" style="display:flex">
+      <input class="u-w-15px u-h-15px u-mt-1px" type="checkbox" checked>
       <span><b>${esc(p.name)}</b><br>
         ${r.value ? 'Waarde: ' + esc(r.value) + ' · ' : ''}${r.brand ? 'Merk: ' + esc(r.brand) + ' · ' : ''}${r.package ? 'Package: ' + esc(r.package) : ''}
-        ${!r.value && !r.brand && !r.package && !r.extra_info ? '<span style="color:var(--text3)">— niets gevonden</span>' : ''}
+        ${!r.value && !r.brand && !r.package && !r.extra_info ? '<span class="u-c-text3">— niets gevonden</span>' : ''}
       </span>
     </label>`);
     } catch (e) {
-      resultsEl.insertAdjacentHTML('beforeend', `<div style="font-size:11px;color:var(--red);padding:2px 0">⚠ ${esc(p.name)}: ${esc(e.message)}</div>`);
+      resultsEl.insertAdjacentHTML('beforeend', `<div class="u-fs-11px u-c-red u-p-2px-0">⚠ ${esc(p.name)}: ${esc(e.message)}</div>`);
       if (/limiet|quota|rate limit/i.test(e.message)) {
         progressEl.textContent = `⚠ Gestopt: ${e.message}`;
         break;
@@ -1886,29 +1962,29 @@ async function suggestReplacement(partId) {
   const p = parts.find(x => x.id === partId);
   if (!p) return;
   const bodyEl = document.getElementById('replBody');
-  bodyEl.innerHTML = `<p style="font-size:12px;color:var(--text2)">⏳ Zoeken naar alternatieven voor <b>${esc(p.name)}</b>…</p>`;
+  bodyEl.innerHTML = `<p class="u-fs-12px u-c-text2">⏳ Zoeken naar alternatieven voor <b>${esc(p.name)}</b>…</p>`;
   document.getElementById('replOvl').classList.add('open');
   try {
     const r = await api('/api/ai/suggest-replacement', 'POST', { name: p.name, desc: p.desc || '', IPN: p.IPN || '' });
     if (r.none_found || !r.suggestions.length) {
-      bodyEl.innerHTML = `<p style="font-size:12px;color:var(--text3)">Geen bruikbaar alternatief gevonden voor <b>${esc(p.name)}</b> in je huidige voorraad.</p>`;
+      bodyEl.innerHTML = `<p class="u-fs-12px u-c-text3">Geen bruikbaar alternatief gevonden voor <b>${esc(p.name)}</b> in je huidige voorraad.</p>`;
       return;
     }
-    bodyEl.innerHTML = `<p style="font-size:12px;color:var(--text2);margin-bottom:8px">Mogelijke alternatieven voor <b>${esc(p.name)}</b> (op basis van wat je op voorraad hebt):</p>
-  <div style="display:flex;flex-direction:column;gap:8px">
+    bodyEl.innerHTML = `<p class="u-fs-12px u-c-text2 u-mb-8px">Mogelijke alternatieven voor <b>${esc(p.name)}</b> (op basis van wat je op voorraad hebt):</p>
+  <div class="u-fd-column u-gap-8px" style="display:flex">
     ${r.suggestions.map(s => `
-    <div style="border:1px solid var(--border);border-radius:var(--r);padding:8px;font-size:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="font-weight:600;color:var(--text);cursor:pointer" onclick="document.getElementById('replOvl').classList.remove('open');closeProjectsModal();selPart(${s.id})">${esc(s.name)}</span>
-        <span style="color:var(--green);font-size:11px">${s.stock}× op voorraad</span>
+    <div class="u-bd-1px-solid-border u-br-r u-p-8px u-fs-12px">
+      <div class="u-jc-space-between u-ai-center" style="display:flex">
+        <span class="u-fw-600 u-c-text u-cur-pointer" onclick="document.getElementById('replOvl').classList.remove('open');closeProjectsModal();selPart(${s.id})">${esc(s.name)}</span>
+        <span class="u-c-green u-fs-11px">${s.stock}× op voorraad</span>
       </div>
-      ${s.IPN ? `<div style="font-size:10px;color:var(--text3)">${esc(s.IPN)}</div>` : ''}
-      <div style="color:var(--text2);margin-top:4px">${esc(s.reason)}</div>
+      ${s.IPN ? `<div class="u-fs-11px u-c-text3">${esc(s.IPN)}</div>` : ''}
+      <div class="u-c-text2 u-mt-4px">${esc(s.reason)}</div>
     </div>`).join('')}
   </div>
-  <p style="font-size:10px;color:var(--text3);margin-top:10px">Controleer altijd zelf of het alternatief elektrisch/mechanisch echt past voordat je het gebruikt. Dit past de BOM niet automatisch aan.</p>`;
+  <p class="u-fs-11px u-c-text3 u-mt-10px">Controleer altijd zelf of het alternatief elektrisch/mechanisch echt past voordat je het gebruikt. Dit past de BOM niet automatisch aan.</p>`;
   } catch (e) {
-    bodyEl.innerHTML = `<p style="font-size:12px;color:var(--red)">⚠ ${esc(e.message)}</p>`;
+    bodyEl.innerHTML = `<p class="u-fs-12px u-c-red">⚠ ${esc(e.message)}</p>`;
   }
 }
 
@@ -1923,31 +1999,69 @@ function _snapPart() {
     + '|' + document.getElementById('tagChips')?.innerHTML;
 }
 
+// ── BEVESTIGINGSVENSTER (in de stijl van de app) ──────────────
+function ask(msg, ok = 'Doorgaan', danger = false) {
+  return new Promise(resolve => {
+    const back = document.activeElement;
+    const o = document.createElement('div');
+    o.className = 'overlay open ask-ovl';
+    o.innerHTML = '<div class="modal ask" role="alertdialog" aria-modal="true" aria-describedby="askMsg">'
+      + '<p id="askMsg" data-i18n="off"></p><div class="ask-btns">'
+      + '<button type="button" class="btn sec xcls-ask">Annuleer</button>'
+      + `<button type="button" class="btn ${danger ? 'ask-danger' : 'pri'} ask-ok">${ok}</button></div></div>`;
+    o.querySelector('#askMsg').textContent = window.hbTr ? hbTr(msg) : msg;
+    const done = v => { document.removeEventListener('keydown', key, true); o.remove(); if (back?.focus) back.focus(); resolve(v); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); } };
+    const no = o.querySelector('.xcls-ask');
+    no.onclick = () => done(false);
+    o.querySelector('.ask-ok').onclick = () => done(true);
+    o.onclick = e => { if (e.target === o) done(false); };
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(o);
+    (danger ? no : o.querySelector('.ask-ok')).focus();
+  });
+}
+
 function closePartSafe() {
   const current = _snapPart();
-  if (current !== _partSnapshot) {
-    if (!confirm('Je hebt wijzigingen gemaakt. Sluiten zonder opslaan?')) return;
-  }
-  closePart();
+  if (current === _partSnapshot) return closePart();
+  if (document.querySelector('.ask-ovl')) return;
+  ask('Je hebt wijzigingen gemaakt. Sluiten zonder opslaan?', 'Niet opslaan', true).then(y => { if (y) closePart(); });
 }
+
+let _warnSig = '';
+function clearFormWarn() {
+  _warnSig = '';
+  document.getElementById('formWarn').style.display = 'none';
+  document.getElementById('pSaveBtn').textContent = 'Opslaan';
+}
+function showFormWarn(list, canConfirm) {
+  const box = document.getElementById('formWarn');
+  box.innerHTML = '<b>Controleer dit even</b><ul>' + list.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>';
+  box.style.display = '';
+  _warnSig = canConfirm ? list.join('|') : '';
+  document.getElementById('pSaveBtn').textContent = canConfirm ? 'Toch opslaan' : 'Opslaan';
+}
+// Elke keer dat het formulier opent of sluit: waarschuwing wissen
+new MutationObserver(() => clearFormWarn()).observe(document.getElementById('pOvl'), { attributes: true, attributeFilter: ['class'] });
 
 async function savePart() {
   const name = document.getElementById('peName').value.trim();
-  if (!name) { alert('Naam is verplicht'); return; }
+  if (!name) { showFormWarn(['Naam is verplicht'], false); document.getElementById('peName').focus(); return; }
   const id = document.getElementById('peId').value;
-  // Data validatie
-  const catVal = document.getElementById('peCat').value;
-  const locVal = document.getElementById('peLoc').value;
-  if (!catVal && !confirm('Geen categorie ingesteld. Toch opslaan?')) return;
-  if (!locVal && !confirm('Geen locatie ingesteld. Toch opslaan?')) return;
-  // Duplicate detection (only for new parts)
+  // Data validatie: alles in één keer tonen; nogmaals opslaan bevestigt
+  const warns = [];
+  if (!document.getElementById('peCat').value) warns.push('Geen categorie ingesteld.');
+  if (!document.getElementById('peLoc').value) warns.push('Geen locatie ingesteld.');
   if (!id) {
     const ipn = document.getElementById('peIPN').value.trim();
     const dupName = parts.find(p => p.active !== false && p.name.toLowerCase() === name.toLowerCase());
     const dupIPN = ipn && parts.find(p => p.active !== false && p.IPN && p.IPN.toLowerCase() === ipn.toLowerCase());
-    if (dupName && !confirm(`Er bestaat al een onderdeel met de naam "${dupName.name}". Toch toevoegen?`)) return;
-    if (dupIPN && !confirm(`Er bestaat al een onderdeel met IPN "${dupIPN.IPN}" (${dupIPN.name}). Toch toevoegen?`)) return;
+    if (dupName) warns.push(`Er bestaat al een onderdeel met de naam "${dupName.name}".`);
+    if (dupIPN) warns.push(`Er bestaat al een onderdeel met IPN "${dupIPN.IPN}" (${dupIPN.name}).`);
   }
+  if (warns.length && _warnSig !== warns.join('|')) { showFormWarn(warns, true); return; }
+  clearFormWarn();
   const btn = document.getElementById('pSaveBtn');
   btn.disabled = true; btn.innerHTML = '<i class="spin">⟳</i> Opslaan…';
 
@@ -2013,7 +2127,7 @@ async function savePart() {
 }
 
 async function delPart(id) {
-  const p = parts.find(x => x.id === id); if (!p || !confirm(`Verwijder "${p.name}"?`)) return;
+  const p = parts.find(x => x.id === id); if (!p) return;
   const idx = parts.indexOf(p);
   parts.splice(idx, 1);
   _pendingDel.add(id);
@@ -2039,15 +2153,15 @@ function renderLocs() {
   const q = (document.getElementById('lSrch').value || '').toLowerCase();
   const all = LOCS;
   const entries = Object.entries(all).filter(([, n]) => !q || n.toLowerCase().includes(q)).sort((a, b) => a[1].localeCompare(b[1], 'nl'));
-  if (!entries.length) { document.getElementById('lList').innerHTML = '<div style="text-align:center;padding:28px;color:var(--text3);font-size:13px">Geen locaties</div>'; return; }
+  if (!entries.length) { document.getElementById('lList').innerHTML = '<div class="u-ta-center u-p-28px u-c-text3 u-fs-13px">Geen locaties</div>'; return; }
   document.getElementById('lList').innerHTML = entries.map(([id, name]) => {
     const isCustom = customLocs[id] !== undefined;
     const uses = parts.filter(p => String(p.locId) === String(id)).length;
     return `<div class="lrow" id="lrow-${id}">
   <span class="lname" id="lname-${id}">${esc(name)}</span>
-  ${uses ? `<span style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace">${uses}×</span>` : ''}
-  <button class="abtn" onclick="inlineEditLoc('${id}')" style="font-size:11px">✏</button>
-  ${isCustom ? `<button class="abtn del" onclick="deleteLoc('${id}')" style="font-size:11px">✕</button>` : ''}
+  ${uses ? `<span class="u-fs-11px u-c-text3 u-ff-mono">${uses}×</span>` : ''}
+  <button class="u-fs-11px abtn" onclick="inlineEditLoc('${id}')">✏</button>
+  ${isCustom ? `<button class="u-fs-11px abtn del" onclick="deleteLoc('${id}')">✕</button>` : ''}
 </div>`;
   }).join('');
 }
@@ -2110,7 +2224,7 @@ async function deleteLoc(id) {
   const name = LOCS[id];
   const uses = parts.filter(p => String(p.locId) === String(id)).length;
   const msg = uses > 0 ? `"${name}" wordt gebruikt door ${uses} onderdeel(en). Toch verwijderen?` : `Verwijder locatie "${name}"?`;
-  if (!confirm(msg)) return;
+  if (!await ask(msg, 'Verwijderen', true)) return;
   await api(`/api/locations/${id}`, 'DELETE');
   if (uses > 0) parts.forEach(p => { if (String(p.locId) === String(id)) p.locId = null; });
   delete customLocs[id]; delete LOCS[id];
@@ -2289,6 +2403,15 @@ function closeDashboard() { document.getElementById('dashOvl').classList.remove(
 let _dashTab = 'overzicht';
 let _dashCollapsed = {};
 
+// Tik op een cijfer: toon precies die onderdelen
+function dashFilter(chip) {
+  closeDashboard();
+  srch = ''; document.querySelectorAll('#srch, #mobSrch').forEach(i => i.value = '');
+  Object.keys(_chips).forEach(k => _chips[k] = k === chip);
+  window._zeroStockMode = chip === 'zero';
+  setF(null); updateAlertCenter();
+}
+
 function switchDashTab(tab) {
   _dashTab = tab;
   document.querySelectorAll('.dash-tab').forEach(b => b.classList.remove('active'));
@@ -2306,7 +2429,7 @@ function dashSection(key, title, content) {
   return '<div class="dash-section">'
     + '<div class="dash-section-hdr" onclick="toggleDashSection(\'' + key + '\')">'
     + '<span>' + title + '</span>'
-    + '<span style="font-size:14px;font-weight:400;color:var(--text3)">' + (collapsed ? '▸' : '▾') + '</span>'
+    + '<span class="u-fs-14px u-fw-400 u-c-text3">' + (collapsed ? '▸' : '▾') + '</span>'
     + '</div>'
     + (collapsed ? '' : '<div class="dash-section-body">' + content + '</div>')
     + '</div>';
@@ -2331,7 +2454,7 @@ async function renderDashboard() {
   const lowList = lowStock.slice().sort((a, b) => (a.stock || 0) - (b.stock || 0)).slice(0, 10);
   const recent = active.slice().sort((a, b) => b.id - a.id).slice(0, 8);
   const topLocsHtml = buildTopLocations();
-  let usageHtml = '<p style="color:var(--text3);font-size:12px">Nog geen verbruiksdata.</p>';
+  let usageHtml = '<p class="u-c-text3 u-fs-12px">Nog geen verbruiksdata.</p>';
   let weeklyHtml = '';
   try {
     const hist = await api('/api/history');
@@ -2344,14 +2467,14 @@ async function renderDashboard() {
       const firstTs = new Date(hist[hist.length - 1].ts);
       const daysSince = Math.max(1, Math.ceil((new Date() - firstTs) / (1000 * 86400)));
       if (topConsumed.length) {
-        usageHtml = '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">' + hist.length + ' wijzigingen over ' + daysSince + ' dagen</div>'
+        usageHtml = '<div class="u-fs-11px u-c-text3 u-mb-8px">' + hist.length + ' wijzigingen over ' + daysSince + ' dagen</div>'
           + topConsumed.map(([pid, n]) => {
             const p = parts.find(x => x.id === parseInt(pid));
             if (!p) return '';
-            return '<div class="dash-bar-row" style="cursor:pointer" onclick="closeDashboard();selPart(' + pid + ')">'
+            return '<div class="u-cur-pointer dash-bar-row" onclick="closeDashboard();selPart(' + pid + ')">'
               + '<div class="dash-bar-label" title="' + esc(p.name) + '">' + esc(p.name) + '</div>'
               + '<div class="dash-bar-track"><div class="dash-bar-fill" style="width:' + Math.round(n / maxC * 100) + '%;background:var(--acc2)"></div></div>'
-              + '<div class="dash-bar-count" style="color:var(--acc2)">' + n + '</div>'
+              + '<div class="u-c-acc2 dash-bar-count">' + n + '</div>'
               + '</div>';
           }).join('');
       }
@@ -2377,24 +2500,24 @@ function renderDashBody() {
 
   if (_dashTab === 'overzicht') {
     // Stats kaarten
-    html += `<div class="dash-grid" style="margin-bottom:14px">
-  <div class="dash-card"><div class="dc-val">${active.length}</div><div class="dc-lbl">Onderdelen</div></div>
-  <div class="dash-card"><div class="dc-val">${withStock.length}</div><div class="dc-lbl">Op voorraad</div><div class="dc-sub">${active.length - withStock.length} leeg</div></div>
-  <div class="dash-card"><div class="dc-val" style="color:var(--acc2)">${totalStock.toLocaleString(HB_LOCALE)}</div><div class="dc-lbl">Totaal stuks</div></div>
-  <div class="dash-card"><div class="dc-val" style="color:var(--red)">${lowStock.length}</div><div class="dc-lbl">Onder minimum</div></div>
-  <div class="dash-card"><div class="dc-val" style="color:var(--green)">€${totalValue.toFixed(2)}</div><div class="dc-lbl">Voorraadwaarde</div></div>
-  <div class="dash-card"><div class="dc-val">${noLoc.length}</div><div class="dc-lbl">Zonder locatie</div></div>
+    html += `<div class="u-mb-14px dash-grid">
+  <button type="button" class="dash-card" onclick="dashFilter()"><div class="dc-val">${active.length}</div><div class="dc-lbl">Onderdelen</div></button>
+  <div class="dash-card"><div class="dc-val">${withStock.length}</div><div class="dc-lbl">Op voorraad</div><div class="dc-sub">${active.length - withStock.length ? `<button type="button" class="dc-link" onclick="dashFilter('zero')">${active.length - withStock.length} leeg</button>` : '0 leeg'}</div></div>
+  <div class="dash-card"><div class="u-c-acc2 dc-val">${totalStock.toLocaleString(HB_LOCALE)}</div><div class="dc-lbl">Totaal stuks</div></div>
+  <button type="button" class="dash-card" onclick="dashFilter('low')" ${lowStock.length ? '' : 'disabled'}><div class="u-c-red dc-val">${lowStock.length}</div><div class="dc-lbl">Onder minimum</div></button>
+  <div class="dash-card"><div class="u-c-green dc-val">${totalValue > 0 ? '€' + totalValue.toFixed(2) : '—'}</div><div class="dc-lbl">${totalValue > 0 ? 'Voorraadwaarde' : 'Nog geen prijzen'}</div></div>
+  <button type="button" class="dash-card" onclick="dashFilter('noloc')" ${noLoc.length ? '' : 'disabled'}><div class="dc-val">${noLoc.length}</div><div class="dc-lbl">Zonder locatie</div></button>
 </div>`;
     html += dashSection('topcats', '📦 Top categorieën',
       topCats.map(([id, n]) => {
         const cid = parseInt(id);
         return '<div class="dash-bar-row"><div class="dash-bar-label">' + esc(cat(cid)) + '</div>'
           + '<div class="dash-bar-track"><div class="dash-bar-fill" style="width:' + Math.round(n / maxCat * 100) + '%"></div></div>'
-          + '<div class="dash-bar-count">' + n + ' <span style="font-size:10px;color:var(--text3)">(' + (catStock[id] || 0) + ')</span></div></div>';
+          + '<div class="u-ws-nowrap u-w-auto u-minw-110px dash-bar-count">' + n + (n === 1 ? ' soort' : ' soorten') + ' <span class="u-fs-11px u-c-text3">· ' + (catStock[id] || 0) + ' st</span></div></div>';
       }).join(''));
     html += dashSection('recent', '🆕 Recent toegevoegd',
-      '<div style="display:flex;flex-wrap:wrap;gap:6px">'
-      + recent.map(p => '<span onclick="closeDashboard();selPart(' + p.id + ')" style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:11px;color:var(--text2);cursor:pointer">' + esc(p.name) + '</span>').join('')
+      '<div class="u-fwr-wrap u-gap-6px" style="display:flex">'
+      + recent.map(p => '<span class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-4px-8px u-fs-11px u-c-text2 u-cur-pointer" onclick="closeDashboard();selPart(' + p.id + ')">' + esc(p.name) + '</span>').join('')
       + '</div>');
   }
 
@@ -2403,20 +2526,20 @@ function renderDashBody() {
     html += dashSection('valuechart', '💶 Voorraadwaarde in de tijd', valueChartHtml());
     const pa = window._priceAlerts || [];
     html += dashSection('priceup', '📈 Prijsstijgingen' + (pa.length ? ' (' + pa.length + ')' : ''), pa.length
-      ? pa.map(i => '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer" onclick="closeDashboard();selPart(' + i.partId + ')">'
+      ? pa.map(i => '<div class="u-ai-center u-gap-8px u-p-5px-0 u-bdb-1px-solid-border u-fs-12px u-cur-pointer" style="display:flex" onclick="closeDashboard();selPart(' + i.partId + ')">'
         + '<span style="color:var(--red);font-weight:700;font-family:\'JetBrains Mono\',monospace;width:56px;text-align:right">+' + i.pct + '%</span>'
-        + '<span style="flex:1;min-width:0">' + esc(i.part) + (i.supplier ? ' <span style="color:var(--text3)">· ' + esc(i.supplier) + '</span>' : '') + '</span>'
+        + '<span class="u-fx-1 u-minw-0">' + esc(i.part) + (i.supplier ? ' <span class="u-c-text3">· ' + esc(i.supplier) + '</span>' : '') + '</span>'
         + '<span style="color:var(--text3);font-family:\'JetBrains Mono\',monospace">€' + i.prev.toFixed(2) + ' → €' + i.price.toFixed(2) + '</span></div>').join('')
-      : '<p style="color:var(--green);font-size:12px">✓ Geen prijsstijgingen van ' + (window._priceMinPct ?? 10) + '% of meer in de afgelopen weken</p>');
+      : '<p class="u-c-green u-fs-12px">✓ Geen prijsstijgingen van ' + (window._priceMinPct ?? 10) + '% of meer in de afgelopen weken</p>');
     html += dashSection('lowstock', '⚠ Lage voorraad',
       lowList.length
-        ? lowList.map(p => '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer" onclick="closeDashboard();selPart(' + p.id + ')">'
+        ? lowList.map(p => '<div class="u-ai-center u-gap-8px u-p-5px-0 u-bdb-1px-solid-border u-fs-12px u-cur-pointer" style="display:flex" onclick="closeDashboard();selPart(' + p.id + ')">'
           + '<span style="font-family:\'JetBrains Mono\',monospace;color:var(--red);font-weight:700;width:28px;text-align:right">' + (p.stock || 0) + '</span>'
-          + '<span style="color:var(--text3);font-size:10px">/</span>'
+          + '<span class="u-c-text3 u-fs-11px">/</span>'
           + '<span style="font-family:\'JetBrains Mono\',monospace;color:var(--text3);width:28px">' + p.minStock + '</span>'
-          + '<span style="color:var(--text);flex:1">' + esc(p.name) + '</span>'
+          + '<span class="u-c-text u-fx-1">' + esc(p.name) + '</span>'
           + '</div>').join('')
-        : '<p style="color:var(--green);font-size:12px">✓ Alles op voorraad</p>');
+        : '<p class="u-c-green u-fs-12px">✓ Alles op voorraad</p>');
     if (topLocsHtml) html += dashSection('locs', '🏆 Meest gebruikte locaties', topLocsHtml);
   }
 
@@ -2446,10 +2569,10 @@ function renderDashBody() {
       ...(totalProjCost > 0 ? [{ val: '\u20ac' + totalProjCost.toFixed(0), label: 'Portfolio inkoop', color: 'var(--acc2)' }] : []),
     ];
     html += dashSection('projkpi', 'Overzicht',
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px">'
-      + kpiItems.map(k => '<div style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:12px;text-align:center">'
+      '<div class="u-gap-10px" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">'
+      + kpiItems.map(k => '<div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-12px u-ta-center">'
         + '<div style="font-size:20px;font-weight:700;color:' + k.color + '">' + k.val + '</div>'
-        + '<div style="font-size:11px;color:var(--text2);margin-top:2px">' + k.label + '</div></div>').join('')
+        + '<div class="u-fs-11px u-c-text2 u-mt-2px">' + k.label + '</div></div>').join('')
       + '</div>');
 
     if (allBuilds.length > 0) {
@@ -2475,7 +2598,7 @@ function renderDashBody() {
           + '<text x="' + (x + bw / 2) + '" y="' + H + '" text-anchor="middle" font-size="8" fill="var(--text3)">' + key.slice(5) + '</text>';
       }).join('');
       html += dashSection('projchart', 'Builds per maand',
-        '<svg width="100%" viewBox="0 0 ' + W + ' ' + (H + 4) + '" style="overflow:visible;max-width:100%">' + bars + '</svg>');
+        '<svg class="u-ov-visible u-maxw-100pct" width="100%" viewBox="0 0 ' + W + ' ' + (H + 4) + '">' + bars + '</svg>');
     }
 
     const today2 = new Date(); today2.setHours(0, 0, 0, 0);
@@ -2486,10 +2609,10 @@ function renderDashBody() {
       html += dashSection('projdeadlines', 'Deadlines (30 dagen)', dlProjs.map(p => {
         const color = p.days < 0 ? 'var(--red)' : p.days <= 7 ? 'var(--orange)' : 'var(--acc)';
         const label = p.days < 0 ? Math.abs(p.days) + 'd over' : p.days === 0 ? 'Vandaag' : p.days + 'd resterend';
-        return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + p.id + ')">'
+        return '<div class="u-ai-center u-gap-10px u-p-7px-0 u-bdb-1px-solid-border u-fs-12px u-cur-pointer" style="display:flex" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + p.id + ')">'
           + '<span style="color:' + color + ';font-weight:700;min-width:100px">' + label + '</span>'
-          + '<span style="flex:1;font-weight:600">' + esc(p.name) + (p.version ? ' <span style="color:var(--acc2);font-size:11px">' + esc(p.version) + '</span>' : '') + '</span>'
-          + '<span style="color:var(--text3);font-size:11px">' + new Date(p.deadline).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) + '</span></div>';
+          + '<span class="u-fx-1 u-fw-600">' + esc(p.name) + (p.version ? ' <span class="u-c-acc2 u-fs-11px">' + esc(p.version) + '</span>' : '') + '</span>'
+          + '<span class="u-c-text3 u-fs-11px">' + new Date(p.deadline).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) + '</span></div>';
       }).join(''));
     }
 
@@ -2498,15 +2621,15 @@ function renderDashBody() {
       html += dashSection('projshortage', 'BOM tekorten', shortProjs.map(proj => {
         const s = calcBomStatus(proj), pct = proj.items?.length > 0 ? Math.round((s.ok / proj.items.length) * 100) : 0;
         const miss = (proj.items || []).filter(item => { const p = parts.find(x => x.id === item.partId); return p && (p.stock || 0) < item.qty; });
-        return '<div style="padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + proj.id + ')">'
-          + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">'
-          + '<span style="font-weight:600;font-size:12px;flex:1">' + esc(proj.name) + (proj.version ? ' <span style="color:var(--acc2);font-size:11px">' + esc(proj.version) + '</span>' : '') + '</span>'
-          + '<span style="color:var(--red);font-size:11px;font-weight:700">' + s.missing + ' tekort</span>'
-          + '<span style="color:var(--text3);font-size:11px">' + pct + '% compleet</span></div>'
-          + '<div style="width:100%;height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:5px"><div style="height:100%;width:' + pct + '%;background:' + (pct < 50 ? 'var(--red)' : 'var(--orange)') + '"></div></div>'
-          + '<div style="display:flex;flex-wrap:wrap;gap:4px">'
-          + miss.slice(0, 5).map(item => { const p = parts.find(x => x.id === item.partId); if (!p) return ''; return '<span style="font-size:10px;background:rgba(224,92,92,.12);color:var(--red);border:1px solid rgba(224,92,92,.2);border-radius:4px;padding:1px 6px">' + esc(p.name) + ' (-' + (item.qty - (p.stock || 0)) + ')</span>'; }).join('')
-          + (miss.length > 5 ? '<span style="font-size:10px;color:var(--text3)">+' + (miss.length - 5) + ' meer</span>' : '')
+        return '<div class="u-p-8px-0 u-bdb-1px-solid-border u-cur-pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + proj.id + ')">'
+          + '<div class="u-ai-center u-gap-8px u-mb-5px" style="display:flex">'
+          + '<span class="u-fw-600 u-fs-12px u-fx-1">' + esc(proj.name) + (proj.version ? ' <span class="u-c-acc2 u-fs-11px">' + esc(proj.version) + '</span>' : '') + '</span>'
+          + '<span class="u-c-red u-fs-11px u-fw-700">' + s.missing + ' tekort</span>'
+          + '<span class="u-c-text3 u-fs-11px">' + pct + '% compleet</span></div>'
+          + '<div class="u-w-100pct u-h-4px u-bg-border u-br-2px u-ov-hidden u-mb-5px"><div style="height:100%;width:' + pct + '%;background:' + (pct < 50 ? 'var(--red)' : 'var(--orange)') + '"></div></div>'
+          + '<div class="u-fwr-wrap u-gap-4px" style="display:flex">'
+          + miss.slice(0, 5).map(item => { const p = parts.find(x => x.id === item.partId); if (!p) return ''; return '<span class="u-fs-11px u-bg-rgba-224-92-92-_12 u-c-red u-bd-1px-solid-rgba-224-92-92-_2 u-br-4px u-p-1px-6px">' + esc(p.name) + ' (-' + (item.qty - (p.stock || 0)) + ')</span>'; }).join('')
+          + (miss.length > 5 ? '<span class="u-fs-11px u-c-text3">+' + (miss.length - 5) + ' meer</span>' : '')
           + '</div></div>';
       }).join(''));
     }
@@ -2517,45 +2640,45 @@ function renderDashBody() {
       const pPct = cu > 0 && sell > 0 ? Math.round((profit / cu) * 100) : 0;
       const bom = calcBomStatus(proj), bt = proj.items?.length || 0, bPct = bt > 0 ? Math.round((bom.ok / bt) * 100) : 0;
       const sc = proj.status === 'actief' ? 'var(--green)' : proj.status === 'klaar' ? 'var(--acc2)' : 'var(--text3)';
-      return '<div style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:12px;cursor:pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + proj.id + ')">'
-        + '<div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px">'
-        + '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">' + esc(proj.name) + (proj.version ? ' <span style="font-size:11px;color:var(--acc)">' + esc(proj.version) + '</span>' : '') + '</div>'
-        + (proj.desc ? '<div style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(proj.desc) + '</div>' : '') + '</div>'
-        + '<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(77,184,132,.1);color:' + sc + '">' + proj.status + '</span></div>'
-        + (bt > 0 ? '<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3);margin-bottom:3px"><span>BOM</span><span style="color:' + (bom.missing > 0 ? 'var(--orange)' : 'var(--green)') + '">' + bPct + '%</span></div>'
-          + '<div style="width:100%;height:4px;background:var(--border);border-radius:2px;overflow:hidden"><div style="height:100%;width:' + bPct + '%;background:' + (bom.missing > 0 ? 'var(--orange)' : 'var(--green)') + '"></div></div></div>' : '')
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px">'
-        + '<div style="color:var(--text3)">' + bt + ' onderdelen' + (bom.missing > 0 ? ' <span style="color:var(--red)">&bull; ' + bom.missing + ' tekort</span>' : bt > 0 ? ' <span style="color:var(--green)">&bull; OK</span>' : '') + '</div>'
-        + '<div style="text-align:right;color:var(--text3)">' + (totalB > 0 ? '<b style="color:var(--acc)">' + totalB + 'x</b> gebouwd' : 'Nog niet gebouwd') + '</div>'
-        + (cu > 0 ? '<div style="color:var(--acc2)">inkoop \u20ac' + cu.toFixed(2) + '</div>' : '<div></div>')
+      return '<div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-12px u-cur-pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + proj.id + ')">'
+        + '<div class="u-ai-flex-start u-gap-8px u-mb-8px" style="display:flex">'
+        + '<div class="u-fx-1 u-minw-0"><div class="u-fw-700 u-fs-13px">' + esc(proj.name) + (proj.version ? ' <span class="u-fs-11px u-c-acc-text">' + esc(proj.version) + '</span>' : '') + '</div>'
+        + (proj.desc ? '<div class="u-fs-11px u-c-text2 u-ov-hidden u-to-ellipsis u-ws-nowrap">' + esc(proj.desc) + '</div>' : '') + '</div>'
+        + '<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(77,184,132,.1);color:' + sc + '">' + proj.status + '</span></div>'
+        + (bt > 0 ? '<div class="u-mb-7px"><div class="u-jc-space-between u-fs-11px u-c-text3 u-mb-3px" style="display:flex"><span>BOM</span><span style="color:' + (bom.missing > 0 ? 'var(--orange)' : 'var(--green)') + '">' + bPct + '%</span></div>'
+          + '<div class="u-w-100pct u-h-4px u-bg-border u-br-2px u-ov-hidden"><div style="height:100%;width:' + bPct + '%;background:' + (bom.missing > 0 ? 'var(--orange)' : 'var(--green)') + '"></div></div></div>' : '')
+        + '<div class="u-gap-4px u-fs-11px" style="display:grid;grid-template-columns:1fr 1fr">'
+        + '<div class="u-c-text3">' + bt + ' onderdelen' + (bom.missing > 0 ? ' <span class="u-c-red">&bull; ' + bom.missing + ' tekort</span>' : bt > 0 ? ' <span class="u-c-green">&bull; OK</span>' : '') + '</div>'
+        + '<div class="u-ta-right u-c-text3">' + (totalB > 0 ? '<b class="u-c-acc-text">' + totalB + 'x</b> gebouwd' : 'Nog niet gebouwd') + '</div>'
+        + (cu > 0 ? '<div class="u-c-acc2">inkoop \u20ac' + cu.toFixed(2) + '</div>' : '<div></div>')
         + (sell > 0 ? '<div style="text-align:right;color:' + (profit > 0 ? 'var(--green)' : 'var(--text2)') + '">verkoop \u20ac' + sell.toFixed(2) + (profit > 0 ? ' (+' + pPct + '%)' : '') + '</div>' : '<div></div>')
-        + (lastB ? '<div style="color:var(--text3);font-size:10px">' + new Date(lastB.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' : '<div></div>')
-        + (proj.deadline ? '<div style="text-align:right;font-size:10px;color:var(--text3)">' + new Date(proj.deadline).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) + '</div>' : '<div></div>')
+        + (lastB ? '<div class="u-c-text3 u-fs-11px">' + new Date(lastB.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' : '<div></div>')
+        + (proj.deadline ? '<div class="u-ta-right u-fs-11px u-c-text3">' + new Date(proj.deadline).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' }) + '</div>' : '<div></div>')
         + '</div></div>';
     }).join('');
     html += dashSection('projcards', 'Alle projecten',
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">'
-      + (projCards || '<p style="color:var(--text3);font-size:12px">Geen projecten.</p>') + '</div>');
+      '<div class="u-gap-10px" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">'
+      + (projCards || '<p class="u-c-text3 u-fs-12px">Geen projecten.</p>') + '</div>');
 
     const buildRows = allBuilds.length
-      ? '<div style="font-size:11px;color:var(--text2);margin-bottom:8px;display:flex;gap:12px;flex-wrap:wrap">'
-      + '<span>Totaal <b style="color:var(--text)">' + totalBuilds + ' stuks</b></span>'
-      + (totalCost > 0 ? '<span>Inkoop <b style="color:var(--acc2)">\u20ac' + totalCost.toFixed(2) + '</b></span>' : '')
+      ? '<div class="u-fs-11px u-c-text2 u-mb-8px u-gap-12px u-fwr-wrap" style="display:flex">'
+      + '<span>Totaal <b class="u-c-text">' + totalBuilds + ' stuks</b></span>'
+      + (totalCost > 0 ? '<span>Inkoop <b class="u-c-acc2">\u20ac' + totalCost.toFixed(2) + '</b></span>' : '')
       + (totalRevenue > 0 ? '<span>Omzet <b>\u20ac' + totalRevenue.toFixed(2) + '</b></span>' : '')
-      + (totalProfit > 0 ? '<span>Winst <b style="color:var(--green)">\u20ac' + totalProfit.toFixed(2) + '</b></span>' : '')
+      + (totalProfit > 0 ? '<span>Winst <b class="u-c-green">\u20ac' + totalProfit.toFixed(2) + '</b></span>' : '')
       + '</div>'
       + allBuilds.map(h => {
         const rev = (h.sellPrice || 0) * h.qty, prof = rev > 0 && h.cost > 0 ? rev - h.cost : 0;
-        return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + (h.projId || 0) + ')">'
-          + '<span style="font-size:11px;color:var(--text3);min-width:75px">' + new Date(h.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) + '</span>'
-          + '<span style="color:var(--acc);font-weight:700;min-width:28px">' + h.qty + 'x</span>'
-          + '<span style="color:var(--text);flex:1">' + esc(h.projName) + (h.projVersion ? ' <span style="color:var(--acc2);font-size:11px">' + esc(h.projVersion) + '</span>' : '') + '</span>'
-          + (h.note ? '<span style="color:var(--text2);font-size:11px">' + esc(h.note) + '</span>' : '')
-          + (h.cost > 0 ? '<span style="color:var(--acc2);font-size:11px">\u20ac' + h.cost.toFixed(2) + '</span>' : '')
-          + (prof > 0 ? '<span style="color:var(--green);font-size:11px;font-weight:600">+\u20ac' + prof.toFixed(2) + '</span>' : '')
+        return '<div class="u-ai-center u-gap-10px u-p-6px-0 u-bdb-1px-solid-border u-fs-12px u-cur-pointer" style="display:flex" onclick="closeDashboard();openProjectsModal();openProjectDetail(' + (h.projId || 0) + ')">'
+          + '<span class="u-fs-11px u-c-text3 u-minw-75px">' + new Date(h.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) + '</span>'
+          + '<span class="u-c-acc-text u-fw-700 u-minw-28px">' + h.qty + 'x</span>'
+          + '<span class="u-c-text u-fx-1">' + esc(h.projName) + (h.projVersion ? ' <span class="u-c-acc2 u-fs-11px">' + esc(h.projVersion) + '</span>' : '') + '</span>'
+          + (h.note ? '<span class="u-c-text2 u-fs-11px">' + esc(h.note) + '</span>' : '')
+          + (h.cost > 0 ? '<span class="u-c-acc2 u-fs-11px">\u20ac' + h.cost.toFixed(2) + '</span>' : '')
+          + (prof > 0 ? '<span class="u-c-green u-fs-11px u-fw-600">+\u20ac' + prof.toFixed(2) + '</span>' : '')
           + '</div>';
       }).join('')
-      : '<p style="color:var(--text3);font-size:12px">Nog geen builds.</p>';
+      : '<p class="u-c-text3 u-fs-12px">Nog geen builds.</p>';
     html += dashSection('buildhistory', 'Bouw history', buildRows);
   }
 
@@ -2640,9 +2763,9 @@ function renderOrderList() {
   const projs = projects.filter(pr => (pr.items || []).length && pr.status !== 'klaar');
   document.getElementById('orderOpts').innerHTML =
     'Onderdelen onder de minimumvoorraad' + (projs.length ? ', plus tekorten uit project(en):' : '.')
-    + (projs.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px">' + projs.map(pr =>
-      `<label style="display:flex;gap:5px;align-items:center;font-weight:normal;cursor:pointer"><input type="checkbox" ${_ordProjects.has(pr.id) ? 'checked' : ''} onchange="ordSetProj(${pr.id},this.checked)"> ${esc(pr.name)}</label>`).join('') + '</div>' : '')
-    + `<div style="margin-top:6px">Leverancier kiezen: <select onchange="ordSetPick(this.value)" style="font-size:12px"><option value="cheapest" ${_ordPick === 'cheapest' ? 'selected' : ''}>goedkoopste</option><option value="first" ${_ordPick === 'first' ? 'selected' : ''}>eerste in het onderdeel</option></select></div>`;
+    + (projs.length ? '<div class="u-fwr-wrap u-gap-4px-14px u-mt-6px" style="display:flex">' + projs.map(pr =>
+      `<label class="u-gap-5px u-ai-center u-fw-normal u-cur-pointer" style="display:flex"><input type="checkbox" ${_ordProjects.has(pr.id) ? 'checked' : ''} onchange="ordSetProj(${pr.id},this.checked)"> ${esc(pr.name)}</label>`).join('') + '</div>' : '')
+    + `<div class="u-mt-6px">Leverancier kiezen: <select class="u-fs-12px" onchange="ordSetPick(this.value)"><option value="cheapest" ${_ordPick === 'cheapest' ? 'selected' : ''}>goedkoopste</option><option value="first" ${_ordPick === 'first' ? 'selected' : ''}>eerste in het onderdeel</option></select></div>`;
   if (!count) {
     document.getElementById('orderBody').innerHTML = '<div class="empty"><div class="big">✅</div><p>Niets te bestellen!</p></div>';
     return;
@@ -2652,34 +2775,34 @@ function renderOrderList() {
     const s = k !== '_none' ? suppById(parseInt(k)) : null;
     const total = items.reduce((t, l) => t + (l.se?.price > 0 ? l.se.price * l.need : 0), 0);
     grand += total;
-    html += `<div style="border-bottom:2px solid var(--border)">
-  <div style="padding:8px 16px;background:var(--surf2);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--text)">
+    html += `<div class="u-bdb-2px-solid-border">
+  <div class="u-p-8px-16px u-bg-surf2 u-ai-center u-gap-8px u-fwr-wrap u-fs-12px u-fw-700 u-c-text" style="display:flex">
     ${s ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(s.color || '#888')}"></span>` : ''}
     ${s ? esc(s.name) : 'Geen leverancier'}
-    <span style="font-weight:400;color:var(--text3)">${items.length} regels${total > 0 ? ' · €' + total.toFixed(2) : ''}</span>
-    ${s?.url && /^https?:/i.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener" style="font-size:10px;color:var(--acc2);font-weight:400">↗ ${esc(s.url.replace(/^https?:\/\//, ''))}</a>` : ''}
-    <span style="margin-left:auto;display:flex;gap:4px">
-      <button class="btn sec" style="font-size:10px;padding:2px 6px" onclick="exportOrderCSV('${k}')">⬇ CSV</button>
-      <button class="btn sec" style="font-size:10px;padding:2px 6px" onclick="copyOrderLines('${k}')">📋 SKU;aantal</button>
-      <button class="btn sec" style="font-size:10px;padding:2px 6px" onclick="openOrderLinks('${k}')">🔗 Open links</button>
+    <span class="u-fw-400 u-c-text3">${items.length} regels${total > 0 ? ' · €' + total.toFixed(2) : ''}</span>
+    ${s?.url && /^https?:/i.test(s.url) ? `<a class="u-fs-11px u-c-acc2 u-fw-400" href="${esc(s.url)}" target="_blank" rel="noopener">↗ ${esc(s.url.replace(/^https?:\/\//, ''))}</a>` : ''}
+    <span class="u-ml-auto u-gap-4px" style="display:flex">
+      <button class="u-fs-11px u-p-2px-6px btn sec" onclick="exportOrderCSV('${k}')">⬇ CSV</button>
+      <button class="u-fs-11px u-p-2px-6px btn sec" onclick="copyOrderLines('${k}')">📋 SKU;aantal</button>
+      <button class="u-fs-11px u-p-2px-6px btn sec" onclick="openOrderLinks('${k}')">🔗 Open links</button>
     </span>
   </div>`;
     items.forEach(({ p, need, se, why }) => {
-      html += `<div style="display:grid;grid-template-columns:1fr 60px 70px 80px 60px;gap:8px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px">
+      html += `<div class="u-gap-8px u-ai-center u-p-8px-16px u-bdb-1px-solid-border u-fs-12px" style="display:grid;grid-template-columns:1fr 60px 70px 80px 60px">
     <div>
-      <div style="font-weight:600;color:var(--text)">${esc(p.name)}</div>
-      ${se?.sku ? `<div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace">${esc(se.sku)}</div>` : ''}
-      ${why.some(w => w !== 'minimum') ? `<div style="font-size:10px;color:var(--text3)">voor: ${esc(why.filter(w => w !== 'minimum').join(', '))}</div>` : ''}
+      <div class="u-fw-600 u-c-text">${esc(p.name)}</div>
+      ${se?.sku ? `<div class="u-fs-11px u-c-text3 u-ff-mono">${esc(se.sku)}</div>` : ''}
+      ${why.some(w => w !== 'minimum') ? `<div class="u-fs-11px u-c-text3">voor: ${esc(why.filter(w => w !== 'minimum').join(', '))}</div>` : ''}
     </div>
-    <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--red)">${p.stock || 0}/${Math.max(p.minStock || 0, (p.stock || 0) + need)}</div>
-    <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--acc)">+${need} nodig</div>
-    <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--text2)">${se?.price > 0 ? `€${se.price.toFixed(2)}<span style="font-size:10px;color:var(--text3)"> p/st</span><br><span style="color:var(--green);font-size:11px">€${(se.price * need).toFixed(2)} totaal</span>` : '—'}</div>
-    <div style="text-align:right">${(se?.link || p.link) && /^https?:/i.test(se?.link || p.link) ? `<a href="${esc(se?.link || p.link)}" target="_blank" rel="noopener" class="abtn" style="font-size:10px">🔗 Bestel</a>` : ''}</div>
+    <div class="u-ta-right u-ff-mono u-c-red">${p.stock || 0}/${Math.max(p.minStock || 0, (p.stock || 0) + need)}</div>
+    <div class="u-ta-right u-ff-mono u-c-acc-text">+${need} nodig</div>
+    <div class="u-ta-right u-ff-mono u-c-text2">${se?.price > 0 ? `€${se.price.toFixed(2)}<span class="u-fs-11px u-c-text3"> p/st</span><br><span class="u-c-green u-fs-11px">€${(se.price * need).toFixed(2)} totaal</span>` : '—'}</div>
+    <div class="u-ta-right">${(se?.link || p.link) && /^https?:/i.test(se?.link || p.link) ? `<a href="${esc(se?.link || p.link)}" target="_blank" rel="noopener" class="u-fs-11px abtn">🔗 Bestel</a>` : ''}</div>
   </div>`;
     });
     html += '</div>';
   });
-  if (grand > 0) html += `<div style="padding:10px 16px;text-align:right;font-size:12px;font-weight:700">Totaal: €${grand.toFixed(2)}</div>`;
+  if (grand > 0) html += `<div class="u-p-10px-16px u-ta-right u-fs-12px u-fw-700">Totaal: €${grand.toFixed(2)}</div>`;
   document.getElementById('orderBody').innerHTML = html;
 }
 
@@ -2862,10 +2985,10 @@ async function loadValueStats(days) {
 function setValueDays(d) { _valueStats = null; loadValueStats(d); }
 function valueChartHtml() {
   const st = _valueStats;
-  const btns = [30, 90, 365].map(d => `<button class="btn sec" style="font-size:11px;padding:2px 8px;${d === _valueDays ? 'border-color:var(--acc);color:var(--acc)' : ''}" onclick="setValueDays(${d})">${d === 365 ? '1 jaar' : d + ' dagen'}</button>`).join(' ');
-  if (!st) return '<div style="display:flex;gap:6px;margin-bottom:8px">' + btns + '</div><p style="color:var(--text3);font-size:12px">⏳ Laden…</p>';
+  const btns = [30, 90, 365].map(d => `<button class="btn sec" style="font-size:11px;padding:2px 8px;${d === _valueDays ? 'border-color:var(--acc);color:var(--acc-text)' : ''}" onclick="setValueDays(${d})">${d === 365 ? '1 jaar' : d + ' dagen'}</button>`).join(' ');
+  if (!st) return '<div class="u-gap-6px u-mb-8px" style="display:flex">' + btns + '</div><p class="u-c-text3 u-fs-12px">⏳ Laden…</p>';
   const pts = st.points || [];
-  if (pts.length < 2) return '<div style="display:flex;gap:6px;margin-bottom:8px">' + btns + '</div><p style="color:var(--text3);font-size:12px">Nog te weinig meetpunten. De waarde wordt dagelijks vastgelegd; zodra er mutaties in de geschiedenis staan wordt het verleden ook geschat.</p>';
+  if (pts.length < 2) return '<div class="u-gap-6px u-mb-8px" style="display:flex">' + btns + '</div><p class="u-c-text3 u-fs-12px">Nog te weinig meetpunten. De waarde wordt dagelijks vastgelegd; zodra er mutaties in de geschiedenis staan wordt het verleden ook geschat.</p>';
   const W = 560, H = 140, padL = 46, padR = 12, padT = 10, padB = 18;
   const vals = pts.map(p => p.value), min = Math.min(...vals), max = Math.max(...vals), lo = Math.max(0, min - (max - min) * 0.1), hi = max + (max - min) * 0.1 || max + 1;
   const X = i => padL + i / (pts.length - 1) * (W - padL - padR), Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
@@ -2876,18 +2999,18 @@ function valueChartHtml() {
   const fmt = d => new Date(d).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' });
   const last = pts[pts.length - 1], first = pts[0], diff = last.value - first.value;
   const dots = pts.length <= 60 ? pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.value)}" r="2" fill="${p.estimated ? 'var(--text3)' : 'var(--acc)'}"><title>${fmt(p.day)}: €${p.value.toFixed(2)}${p.estimated ? ' (schatting)' : ''}</title></circle>`).join('') : '';
-  return `<div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">${btns}<span style="margin-left:auto;font-size:12px">Nu <b style="color:var(--green)">€${last.value.toFixed(2)}</b> <span style="color:${diff >= 0 ? 'var(--green)' : 'var(--red)'}">${diff >= 0 ? '+' : '−'}€${Math.abs(diff).toFixed(2)}</span></span></div>
-  <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Voorraadwaarde in de tijd">${grid}
+  return `<div class="u-gap-6px u-mb-8px u-ai-center" style="display:flex">${btns}<span class="u-ml-auto u-fs-12px">Nu <b class="u-c-green">€${last.value.toFixed(2)}</b> <span style="color:${diff >= 0 ? 'var(--green)' : 'var(--red)'}">${diff >= 0 ? '+' : '−'}€${Math.abs(diff).toFixed(2)}</span></span></div>
+  <svg class="u-w-100pct u-h-auto u-ov-visible" viewBox="0 0 ${W} ${H}" role="img" aria-label="Voorraadwaarde in de tijd">${grid}
     ${cut > 0 ? `<polyline points="${seg(0, cut)}" fill="none" stroke="var(--text3)" stroke-width="2" stroke-dasharray="4,3"/>` : ''}
     <polyline points="${seg(cut, pts.length - 1)}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>${dots}
     <text x="${padL}" y="${H - 3}" font-size="9" fill="var(--text3)">${fmt(first.day)}</text><text x="${W - padR}" y="${H - 3}" font-size="9" fill="var(--text3)" text-anchor="end">${fmt(last.day)}</text></svg>
-  <div style="font-size:10px;color:var(--text3);margin-top:4px">${pts.some(p => p.estimated) ? 'Gestippeld = geschat uit de mutatiegeschiedenis met de huidige prijzen. ' : ''}Berekend met de laagste leveranciersprijs per onderdeel.</div>`;
+  <div class="u-fs-11px u-c-text3 u-mt-4px">${pts.some(p => p.estimated) ? 'Gestippeld = geschat uit de mutatiegeschiedenis met de huidige prijzen. ' : ''}Berekend met de laagste leveranciersprijs per onderdeel.</div>`;
 }
 
 // ── SPARKLINE VOORRAAD ────────────────────────────────────────
 function drawSparkline(history, partId) {
   const entries = history.filter(h => h.partId === partId).slice(-50);
-  if (entries.length < 2) return '<div style="font-size:11px;color:var(--text3);padding:8px 0">Nog geen historische data</div>';
+  if (entries.length < 2) return '<div class="u-fs-11px u-c-text3 u-p-8px-0">Nog geen historische data</div>';
   const vals = entries.map(h => h.to);
   const min = Math.min(...vals, 0), max = Math.max(...vals, 1);
   const range = max - min || 1;
@@ -2914,8 +3037,8 @@ function drawSparkline(history, partId) {
   ).join('');
   const dateFirst = new Date(entries[0].ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' });
   const dateLast = new Date(entries[entries.length - 1].ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' });
-  return `<div style="position:relative">
-  <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:80px;overflow:visible">
+  return `<div class="u-pos-relative">
+  <svg class="u-w-100pct u-h-80px u-ov-visible" viewBox="0 0 ${W} ${H}">
 ${yLabels}
 <path d="${areaPath}" fill="${col}" opacity="0.08"/>
 <polyline points="${pts.map(([x, y]) => x + ',' + y).join(' ')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
@@ -2923,9 +3046,9 @@ ${inkMarkers}
 <text x="${padX}" y="${H + 10}" font-size="8" fill="var(--text3)">${dateFirst}</text>
 <text x="${W - padX}" y="${H + 10}" font-size="8" fill="var(--text3)" text-anchor="end">${dateLast}</text>
   </svg>
-  <div style="font-size:10px;color:var(--text3);margin-top:4px;display:flex;gap:12px">
+  <div class="u-fs-11px u-c-text3 u-mt-4px u-gap-12px" style="display:flex">
 <span>${entries.length} mutaties</span>
-<span style="color:var(--green)">&#11044; inkoop</span>
+<span class="u-c-green">&#11044; inkoop</span>
 <span>Huidig: <b style="color:${col}">${last} st</b></span>
 <span>Min: ${min} | Max: ${max}</span>
   </div>
@@ -2937,7 +3060,7 @@ async function searchDatasheets() {
   const q = document.getElementById('dsQuery').value.trim();
   if (!q) return;
   const el = document.getElementById('dsResults');
-  el.innerHTML = '<div style="font-size:12px;color:var(--text3)"><i class="spin">⟳</i> Zoeken…</div>';
+  el.innerHTML = '<div class="u-fs-12px u-c-text3"><i class="spin">⟳</i> Zoeken…</div>';
 
   // Build search links for multiple sources
   const encoded = encodeURIComponent(q);
@@ -2952,16 +3075,16 @@ async function searchDatasheets() {
   // Also try to fetch from a CORS-friendly source
   // Use component.cloud / alldatasheet via a simple URL approach
   el.innerHTML = `
-<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Klik om te openen in een nieuw venster:</div>
-<div style="display:flex;flex-direction:column;gap:5px">
+<div class="u-fs-11px u-c-text3 u-mb-8px">Klik om te openen in een nieuw venster:</div>
+<div class="u-fd-column u-gap-5px" style="display:flex">
   ${sources.map(s => `
-    <a href="${esc(s.url)}" target="_blank" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:4px;text-decoration:none;transition:border-color .15s" onmouseover="this.style.borderColor='var(--acc2)'" onmouseout="this.style.borderColor='var(--border)'">
-      <span style="font-size:13px;font-weight:600;color:var(--acc2)">${esc(s.name)}</span>
-      <span style="font-size:11px;color:var(--text3);flex:1">${esc(s.desc)}</span>
-      <span style="font-size:11px;color:var(--text3)">↗</span>
+    <a class="u-ai-center u-gap-8px u-p-7px-10px u-bg-bg u-bd-1px-solid-border u-br-4px u-td-none u-transition-border-color-_15s" href="${esc(s.url)}" target="_blank" style="display:flex" onmouseover="this.style.borderColor='var(--acc2)'" onmouseout="this.style.borderColor='var(--border)'">
+      <span class="u-fs-13px u-fw-600 u-c-acc2">${esc(s.name)}</span>
+      <span class="u-fs-11px u-c-text3 u-fx-1">${esc(s.desc)}</span>
+      <span class="u-fs-11px u-c-text3">↗</span>
     </a>`).join('')}
 </div>
-<div style="margin-top:10px;padding:8px 10px;background:var(--surf2);border-radius:4px;font-size:11px;color:var(--text2)">
+<div class="u-mt-10px u-p-8px-10px u-bg-surf2 u-br-4px u-fs-11px u-c-text2">
   💡 Vond je de datasheet? Download de PDF en upload hem via de knop hieronder.
 </div>`;
 }
@@ -2976,11 +3099,11 @@ async function openMediaModal() {
 function closeMediaModal() { document.getElementById('mediaOvl').classList.remove('open'); }
 
 async function loadMedia() {
-  document.getElementById('mediaGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--text3)"><i class="spin">⟳</i> Laden…</div>';
+  document.getElementById('mediaGrid').innerHTML = '<div class="u-grid-column-1-1 u-ta-center u-p-30px u-c-text3"><i class="spin">⟳</i> Laden…</div>';
   try {
     _mediaFiles = await api('/api/media');
     renderMediaGrid();
-  } catch (e) { document.getElementById('mediaGrid').innerHTML = '<p style="color:var(--red)">Fout: ' + esc(e.message) + '</p>'; }
+  } catch (e) { document.getElementById('mediaGrid').innerHTML = '<p class="u-c-red">Fout: ' + esc(e.message) + '</p>'; }
 }
 
 const LARGE_THRESHOLD = 500 * 1024; // 500KB
@@ -3011,7 +3134,7 @@ function renderMediaGrid() {
   const largeCount = _mediaFiles.filter(f => imgs.includes(f.ext) && f.size > LARGE_THRESHOLD).length;
   document.getElementById('mediaStat').textContent =
     `${total} bestanden • ${formatBytes(totalSize)}` +
-    (largeCount > 0 ? ` • <span style="color:var(--orange)">${largeCount} te groot</span>` : '');
+    (largeCount > 0 ? ` • <span class="u-c-orange">${largeCount} te groot</span>` : '');
   document.getElementById('mediaStat').innerHTML = document.getElementById('mediaStat').textContent;
 
   // Update large tab label
@@ -3019,7 +3142,7 @@ function renderMediaGrid() {
   if (largeTab) largeTab.textContent = `📦 Te groot${largeCount > 0 ? ` (${largeCount})` : ''}`;
 
   if (!list.length) {
-    document.getElementById('mediaGrid').innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text3)">${_mediaFilter === 'large' ? '✅ Geen grote bestanden gevonden' : 'Geen bestanden gevonden'}</div>`;
+    document.getElementById('mediaGrid').innerHTML = `<div class="u-grid-column-1-1 u-ta-center u-p-40px u-c-text3">${_mediaFilter === 'large' ? '✅ Geen grote bestanden gevonden' : 'Geen bestanden gevonden'}</div>`;
     return;
   }
 
@@ -3051,14 +3174,14 @@ function openMediaDet(name) {
   document.getElementById('mediaDetTitle').textContent = f.name;
   // Preview
   document.getElementById('mediaDetPreview').innerHTML = imgs.includes(f.ext)
-    ? `<img src="${esc(f.url)}" style="max-width:100%;max-height:200px;border-radius:var(--r);border:1px solid var(--border)">`
-    : `<div style="font-size:48px;padding:20px">📄</div>`;
+    ? `<img class="u-maxw-100pct u-maxh-200px u-bd-1px-solid-border" src="${esc(f.url)}">`
+    : `<div class="u-fs-48px u-p-20px">📄</div>`;
   // Info
   const usedBy = f.used_by?.length
-    ? f.used_by.map(p => `<a onclick="closeMediaModal();closeMediaDet();selPart(${p.id})" style="color:var(--acc2);cursor:pointer">${esc(p.name)}</a>`).join(', ')
-    : '<span style="color:var(--orange)">Niet gebruikt</span>';
+    ? f.used_by.map(p => `<a class="u-c-acc2 u-cur-pointer" onclick="closeMediaModal();closeMediaDet();selPart(${p.id})">${esc(p.name)}</a>`).join(', ')
+    : '<span class="u-c-orange">Niet gebruikt</span>';
   document.getElementById('mediaDetInfo').innerHTML = `
-<div class="dr"><span class="dl">Bestandsnaam</span><span class="dv" style="font-size:11px">${esc(f.name)}</span></div>
+<div class="dr"><span class="dl">Bestandsnaam</span><span class="u-fs-11px dv">${esc(f.name)}</span></div>
 <div class="dr"><span class="dl">Grootte</span><span class="dv">${formatBytes(f.size)}</span></div>
 ${f.width && f.height ? `<div class="dr"><span class="dl">Afmetingen</span><span class="dv">${f.width}×${f.height}px</span></div>` : ''}
 <div class="dr"><span class="dl">Gebruikt door</span><span class="dv">${usedBy}</span></div>`;
@@ -3098,7 +3221,7 @@ async function bulkResize() {
   const imgs = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
   const large = _mediaFiles.filter(f => imgs.includes(f.ext) && f.size > LARGE_THRESHOLD);
   if (!large.length) { toast('Geen grote afbeeldingen gevonden'); return; }
-  if (!confirm(`${large.length} afbeelding${large.length === 1 ? '' : 'en'} comprimeren/verkleinen naar max 800px?\n\nBestanden boven 500KB worden geoptimaliseerd.\nDit overschrijft de originelen.`)) return;
+  if (!await ask(`${large.length} afbeelding${large.length === 1 ? '' : 'en'} comprimeren/verkleinen naar max 800px?\n\nBestanden boven 500KB worden geoptimaliseerd.\nDit overschrijft de originelen.`, 'Comprimeren')) return;
 
   const btn = document.getElementById('bulkResizeBtn');
   btn.disabled = true;
@@ -3132,7 +3255,7 @@ async function deleteMediaFile() {
   const msg = inUse
     ? `"${f.name}" wordt gebruikt door ${f.used_by.map(p => p.name).join(', ')}. Toch verwijderen?\n\nHet onderdeel verliest zijn afbeelding.`
     : `Verwijder "${f.name}"?`;
-  if (!confirm(msg)) return;
+  if (!await ask(msg, 'Verwijderen', true)) return;
   await api(`/api/upload/${encodeURIComponent(f.name)}?force=1`, 'DELETE');
   // If used by a part, clear its img field
   if (inUse) {
@@ -3154,7 +3277,7 @@ async function deleteOrphans() {
   const pre = await api('/api/media/orphans');
   if (!pre.count) { toast(pre.skipped_recent.length ? `Niets te verwijderen (${pre.skipped_recent.length} recent geüpload, wacht ${pre.grace_min} min)` : 'Geen ongebruikte bestanden'); return; }
   const list = pre.files.slice(0, 15).map(f => '• ' + f.name + ' (' + formatSize(f.size) + ')').join('\n') + (pre.count > 15 ? `\n… en ${pre.count - 15} meer` : '');
-  if (!confirm(`${pre.count} ongebruikte bestanden (${formatSize(pre.size)}) verwijderen?\n\n${list}`)) return;
+  if (!await ask(`${pre.count} ongebruikte bestanden (${formatSize(pre.size)}) verwijderen?\n\n${list}`, 'Verwijderen', true)) return;
   const r = await api('/api/media/orphans', 'DELETE');
   toast(`🗑 ${r.count} bestand${r.count === 1 ? '' : 'en'} verwijderd`);
   await loadMedia();
@@ -3329,7 +3452,7 @@ function kastShowVak(vakId, parentKastId) {
   const hdr = document.createElement('div');
   hdr.style.cssText = 'font-size:12px;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between';
   hdr.innerHTML = `<span>${vakParts.length} ${vakParts.length === 1 ? 'onderdeel' : 'onderdelen'} in ${esc(shortName)}</span>
-<button class="abtn" onclick="inlineEditLocInKast('${vakId}')" style="font-size:11px">✏ Naam</button>`;
+<button class="u-fs-11px abtn" onclick="inlineEditLocInKast('${vakId}')">✏ Naam</button>`;
   container.appendChild(hdr);
 
   if (!vakParts.length) {
@@ -3378,13 +3501,13 @@ async function movePart(partId, currentVakId, parentKastId) {
 
   const dlg = document.createElement('div');
   dlg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;display:flex;align-items:center;justify-content:center';
-  dlg.innerHTML = `<div style="background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:20px;width:360px;max-width:95vw">
-<div style="font-size:14px;font-weight:700;margin-bottom:4px">${esc(p.name)}</div>
-<div style="font-size:12px;color:var(--text2);margin-bottom:12px">Verplaats naar locatie:</div>
+  dlg.innerHTML = `<div class="u-bg-surf u-bd-1px-solid-border u-br-10px u-p-20px u-w-360px u-maxw-95vw">
+<div class="u-fs-14px u-fw-700 u-mb-4px">${esc(p.name)}</div>
+<div class="u-fs-12px u-c-text2 u-mb-12px">Verplaats naar locatie:</div>
 <div id="moveDlgSel"></div>
-<div style="display:flex;gap:8px;justify-content:flex-end">
-  <button class="btn sec" id="moveDlgCancel" style="font-size:12px">Annuleer</button>
-  <button class="btn" id="moveDlgOk" style="font-size:12px">Verplaatsen</button>
+<div class="u-gap-8px u-jc-flex-end" style="display:flex">
+  <button class="u-fs-12px btn sec" id="moveDlgCancel">Annuleer</button>
+  <button class="u-fs-12px btn" id="moveDlgOk">Verplaatsen</button>
 </div>
   </div>`;
   document.body.appendChild(dlg);
@@ -3413,7 +3536,7 @@ function buildPartsList(list, vakId = null, parentKastId = null) {
     row.draggable = !!vakId;
     row.innerHTML = `
   ${p.img ? `<img class="kpr-img" src="${esc(p.img)}">` : `<div class="kpr-ph">📦</div>`}
-  <div style="flex:1;min-width:0">
+  <div class="u-fx-1 u-minw-0">
     <div class="kpr-name">${esc(p.name)}</div>
     <div class="kpr-sub">${esc(p.IPN || p.desc || '')}</div>
   </div>
@@ -3504,23 +3627,23 @@ function showPartQr(id) {
   ovl.id = 'partQrOvl';
   ovl.className = 'overlay open';
   ovl.style.zIndex = '600';
-  ovl.innerHTML = `<div class="modal" style="width:340px;text-align:center">
+  ovl.innerHTML = `<div class="u-w-340px u-ta-center modal">
     <div class="mhdr">
       <h3>QR &mdash; ${esc(p.name)}</h3>
       <button class="xcls" onclick="document.getElementById('partQrOvl').remove()">&#10005;</button>
     </div>
-    <div class="mbdy" style="padding:16px 20px;display:flex;flex-direction:column;align-items:center;gap:12px">
-      <div id="partQrCanvas" style="background:#fff;padding:10px;border-radius:8px;display:inline-block"></div>
-      <div style="font-size:11px;color:var(--text3);word-break:break-all">${esc(url)}</div>
-      ${p.IPN ? '<div style="font-size:11px;color:var(--text3)">of via IPN: <b>' + esc(p.IPN) + '</b></div>' : ''}
-      <div style="font-size:12px;color:var(--text2);text-align:left;width:100%;padding:8px 10px;background:var(--surf2);border-radius:6px;border:1px solid var(--border)">
+    <div class="u-p-16px-20px u-fd-column u-ai-center u-gap-12px mbdy" style="display:flex">
+      <div class="u-p-10px u-br-8px" id="partQrCanvas" style="background:#fff;display:inline-block"></div>
+      <div class="u-fs-11px u-c-text3 u-word-break-break-all">${esc(url)}</div>
+      ${p.IPN ? '<div class="u-fs-11px u-c-text3">of via IPN: <b>' + esc(p.IPN) + '</b></div>' : ''}
+      <div class="u-fs-12px u-c-text2 u-ta-left u-w-100pct u-p-8px-10px u-bg-surf2 u-bd-1px-solid-border">
         <div><b>${esc(p.name)}</b></div>
-        <div style="color:var(--text3);font-size:11px">${esc(p.desc || '')}</div>
-        <div style="color:var(--text3);font-size:11px;margin-top:3px">Locatie: ${esc(loc(p.locId))} &bull; Voorraad: ${p.stock || 0} st</div>
+        <div class="u-c-text3 u-fs-11px">${esc(p.desc || '')}</div>
+        <div class="u-c-text3 u-fs-11px u-mt-3px">Locatie: ${esc(loc(p.locId))} &bull; Voorraad: ${p.stock || 0} st</div>
       </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn sec" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('URL gekopieerd'))" style="font-size:11px">&#128203; Kopieer URL</button>
-        <button class="btn sec" onclick="partQrDownload()" style="font-size:11px">&#11015; PNG</button>
+      <div class="u-gap-8px" style="display:flex">
+        <button class="u-fs-11px btn sec" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('URL gekopieerd'))">&#128203; Kopieer URL</button>
+        <button class="u-fs-11px btn sec" onclick="partQrDownload()">&#11015; PNG</button>
       </div>
     </div>
   </div>`;
@@ -3532,7 +3655,7 @@ function showPartQr(id) {
       if (!qrDraw(c, url, 190, 0)) throw new Error('qr');
       document.getElementById('partQrCanvas').appendChild(c);
     } catch (e) {
-      document.getElementById('partQrCanvas').innerHTML = '<div style="color:var(--red);padding:14px">QR mislukt</div>';
+      document.getElementById('partQrCanvas').innerHTML = '<div class="u-c-red u-p-14px">QR mislukt</div>';
     }
   }, 50);
 }
@@ -3646,16 +3769,16 @@ function openSuppModal() {
 function closeSuppModal() { document.getElementById('suppOvl').classList.remove('open'); }
 
 function renderSuppList() {
-  if (!suppliers.length) { document.getElementById('suppList').innerHTML = '<p style="text-align:center;padding:20px;color:var(--text3)">Geen leveranciers</p>'; return; }
+  if (!suppliers.length) { document.getElementById('suppList').innerHTML = '<p class="u-ta-center u-p-20px u-c-text3">Geen leveranciers</p>'; return; }
   document.getElementById('suppList').innerHTML = suppliers.map(s => `
 <div class="supp-row">
   <div class="supp-dot" style="background:${esc(s.color || '#888')}"></div>
-  <div style="flex:1;min-width:0">
+  <div class="u-fx-1 u-minw-0">
     <div class="supp-name">${esc(s.name)}</div>
     ${s.url ? `<div class="supp-url">${esc(s.url)}</div>` : ''}
   </div>
-  <button class="abtn" onclick="openEditSupp(${s.id})" style="font-size:11px">✏</button>
-  <button class="abtn del" onclick="deleteSupp(${s.id})" style="font-size:11px">✕</button>
+  <button class="u-fs-11px abtn" onclick="openEditSupp(${s.id})">✏</button>
+  <button class="u-fs-11px abtn del" onclick="deleteSupp(${s.id})">✕</button>
 </div>`).join('');
 }
 
@@ -3699,7 +3822,7 @@ async function saveSupp() {
 }
 
 async function deleteSupp(id) {
-  const s = suppById(id); if (!s || !confirm(`Verwijder "${s.name}"?`)) return;
+  const s = suppById(id); if (!s || !await ask(`Verwijder "${s.name}"?`, 'Verwijderen', true)) return;
   await api(`/api/suppliers/${id}`, 'DELETE');
   suppliers = suppliers.filter(x => x.id !== id);
   // Remove from parts in memory
@@ -3725,21 +3848,21 @@ function addSuppRow(data = {}) {
   row.className = 'psupp-row'; row.id = rowId;
   row.style.cssText = 'display:flex;flex-direction:column;gap:4px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:8px 10px;position:relative';
   row.innerHTML = `
-<div style="display:flex;gap:6px;align-items:center">
+<div class="u-gap-6px u-ai-center" style="display:flex">
   <div class="supp-dot" id="dot-${rowId}" style="background:${esc(s?.color || '#888')};flex-shrink:0"></div>
-  <select class="psupp-sel" onchange="updateSuppDot('${rowId}',this)" style="flex:1">
+  <select class="u-fx-1 psupp-sel" onchange="updateSuppDot('${rowId}',this)">
     <option value="">— kies leverancier —</option>
     ${suppliers.map(su => `<option value="${su.id}" ${su.id === data.suppId ? 'selected' : ''}>${esc(su.name)}</option>`).join('')}
   </select>
-  <button type="button" onclick="this.closest('.psupp-row').remove()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:0;line-height:1;flex-shrink:0">✕</button>
+  <button class="u-bg-none u-bd-none u-c-text3 u-cur-pointer u-fs-16px u-p-0 u-lh-1 u-fsh-0" type="button" onclick="this.closest('.psupp-row').remove()">✕</button>
 </div>
-<div style="display:flex;gap:6px">
-  <input type="text" placeholder="Artikelnr." value="${esc(data.sku || '')}" title="Artikelnummer" style="flex:1;min-width:0">
-  <input type="number" placeholder="€ Prijs" value="${data.price || ''}" step="0.01" min="0" title="Prijs in euro" style="width:80px">
+<div class="u-gap-6px" style="display:flex">
+  <input class="u-fx-1 u-minw-0" type="text" placeholder="Artikelnr." value="${esc(data.sku || '')}" title="Artikelnummer">
+  <input class="u-w-80px" type="number" placeholder="€ Prijs" value="${data.price || ''}" step="0.01" min="0" title="Prijs in euro">
 </div>
-<div style="display:flex;gap:6px;align-items:center">
-  <input type="url" class="supp-link" placeholder="https://... productlink" value="${esc(data.link || '')}" style="flex:1;min-width:0;font-size:11px" title="Directe productlink bij deze leverancier">
-  ${data.link ? `<a href="${esc(data.link)}" target="_blank" class="supp-linkbtn" style="font-size:11px;color:var(--acc2);white-space:nowrap;text-decoration:none">↗ Open</a>` : '<span class="supp-linkbtn" style="display:none"></span>'}
+<div class="u-gap-6px u-ai-center" style="display:flex">
+  <input type="url" class="u-fx-1 u-minw-0 u-fs-11px supp-link" placeholder="https://... productlink" value="${esc(data.link || '')}" title="Directe productlink bij deze leverancier">
+  ${data.link ? `<a href="${esc(data.link)}" target="_blank" class="u-fs-11px u-c-acc2 u-ws-nowrap u-td-none supp-linkbtn">↗ Open</a>` : '<span class="supp-linkbtn" style="display:none"></span>'}
 </div>`;
   // Update open link button live
   row.querySelector('.supp-link').addEventListener('input', function () {
@@ -3824,7 +3947,7 @@ function renderOrdersList() {
   if (filter === 'ontvangen') list = list.filter(o => o.status === 'ontvangen');
 
   if (!list.length) {
-    document.getElementById('ordersListView').innerHTML = '<div class="empty" style="padding:50px"><div class="big">📦</div><p>Geen orders gevonden.</p></div>';
+    document.getElementById('ordersListView').innerHTML = '<div class="u-p-50px empty"><div class="big">📦</div><p>Geen orders gevonden.</p></div>';
     return;
   }
 
@@ -3834,23 +3957,29 @@ function renderOrdersList() {
     const totalQty = (o.items || []).reduce((sum, i) => sum + (i.qty || 0), 0);
     const totalVal = (o.items || []).reduce((sum, i) => sum + (i.price || 0) * (i.qty || 0), 0);
     const days = daysUntil(o.expectedDate);
-    const daysStr = days === null ? '' : days < 0 ? `<span style="color:var(--red)">${Math.abs(days)}d te laat</span>` : days === 0 ? `<span style="color:var(--orange)">Vandaag</span>` : `<span style="color:var(--text3)">over ${days}d</span>`;
+    const daysStr = days === null ? '' : days < 0 ? `<span class="u-c-red">${Math.abs(days)}d te laat</span>` : days === 0 ? `<span class="u-c-orange">Vandaag</span>` : `<span class="u-c-text3">over ${days}d</span>`;
+
+    const names = (o.items || []).map(i => parts.find(p => p.id === i.partId)?.name).filter(Boolean);
+    const summary = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
 
     return `<div class="order-card" onclick="openOrderDetail(${o.id})">
-  <div style="text-align:center">
-    ${s ? `<div style="width:10px;height:10px;border-radius:50%;background:${esc(s.color || '#888')};margin:0 auto 4px"></div>` : ''}
-    <div style="font-size:10px;color:var(--text3);">#${o.id}</div>
+  <div class="oc-head">
+    ${s ? `<i class="oc-dot" style="background:${esc(s.color || '#888')}"></i>` : ''}
+    <b class="oc-supp">${s ? esc(s.name) : 'Onbekende leverancier'}</b>
+    <span class="oc-nr">#${o.id}${o.reference ? ' · ' + esc(o.reference) : ''}</span>
+    <span class="order-status ${esc(o.status)}">${esc(o.status)}</span>
   </div>
-  <div style="min-width:0">
-    <div style="font-weight:700;color:var(--text)">${s ? esc(s.name) : 'Onbekende leverancier'}${o.reference ? ` <span style="font-size:11px;color:var(--text3);font-family:'JetBrains Mono',monospace">${esc(o.reference)}</span>` : ''}</div>
-    <div style="font-size:11px;color:var(--text2);margin-top:2px">${totalItems} artikelen • ${totalQty} stuks${totalVal > 0 ? ` • €${totalVal.toFixed(2)}` : ''}</div>
-    <div style="font-size:11px;color:var(--text3);margin-top:1px">Besteld: ${fmtDate(o.orderDate)}${o.expectedDate ? ` · Verwacht: ${fmtDate(o.expectedDate)} ${daysStr}` : ''}</div>
-  </div>
-  <span class="order-status ${esc(o.status)}">${esc(o.status)}</span>
-  <div style="display:flex;gap:4px;align-items:center">
-    ${o.tracking ? renderTrackingBadge(o) : ''}
-    <button class="abtn" onclick="event.stopPropagation();openEditOrder(${o.id})" style="font-size:11px">✏</button>
-    <button class="abtn del" onclick="event.stopPropagation();deleteOrder(${o.id})" style="font-size:11px">✕</button>
+  ${summary ? `<div class="oc-items">${esc(summary)}</div>` : ''}
+  <div class="oc-foot">
+    <div class="oc-meta">
+      <div>${totalItems} ${totalItems === 1 ? 'artikel' : 'artikelen'} • ${totalQty} stuks${totalVal > 0 ? ` • €${totalVal.toFixed(2)}` : ''}</div>
+      <div>Besteld: ${fmtDate(o.orderDate)}${o.expectedDate ? ` · Verwacht: ${fmtDate(o.expectedDate)} ${daysStr}` : ''}</div>
+    </div>
+    <div class="oc-actions">
+      ${o.tracking ? renderTrackingBadge(o) : ''}
+      <button class="abtn" onclick="event.stopPropagation();openEditOrder(${o.id})" aria-label="Bewerk">✏</button>
+      <button class="abtn del" onclick="event.stopPropagation();deleteOrder(${o.id})" aria-label="Verwijder">✕</button>
+    </div>
   </div>
 </div>`;
   }).join('');
@@ -3871,36 +4000,36 @@ function openOrderDetail(id) {
   const totalVal = (o.items || []).reduce((sum, i) => sum + (i.price || 0) * (i.qty || 0), 0);
 
   let html = `
-<div style="padding:12px 16px;background:var(--surf2);border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:16px;font-size:12px">
+<div class="u-p-12px-16px u-bg-surf2 u-bdb-1px-solid-border u-fwr-wrap u-gap-16px u-fs-12px" style="display:flex">
   <span><b>Leverancier:</b> ${s ? `<span style="color:${esc(s.color || 'var(--text)')}">${esc(s.name)}</span>` : '—'}</span>
   <span><b>Status:</b> <span class="order-status ${esc(o.status)}" style="display:inline">${esc(o.status)}</span></span>
   <span><b>Besteld:</b> ${fmtDate(o.orderDate)}</span>
   ${o.expectedDate ? `<span><b>Verwacht:</b> ${fmtDate(o.expectedDate)}</span>` : ''}
-  ${o.reference ? `<span><b>Ref:</b> <span style="font-family:'JetBrains Mono',monospace">${esc(o.reference)}</span></span>` : ''}
+  ${o.reference ? `<span><b>Ref:</b> <span class="u-ff-mono">${esc(o.reference)}</span></span>` : ''}
   ${o.tracking ? `<span>${renderTrackingBadge(o)}</span>` : ''}
-  ${totalVal > 0 ? `<span><b>Totaal:</b> <span style="color:var(--green)">€${totalVal.toFixed(2)}</span></span>` : ''}
+  ${totalVal > 0 ? `<span><b>Totaal:</b> <span class="u-c-green">€${totalVal.toFixed(2)}</span></span>` : ''}
 </div>
-${o.notes ? `<div style="padding:8px 16px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--border)">${esc(o.notes)}</div>` : ''}
+${o.notes ? `<div class="u-p-8px-16px u-fs-12px u-c-text2 u-bdb-1px-solid-border">${esc(o.notes)}</div>` : ''}
 <!-- Items table -->
-<div style="display:grid;grid-template-columns:1fr 60px 80px 80px;gap:8px;padding:6px 16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border)">
-  <div>Onderdeel</div><div style="text-align:right">Aantal</div><div style="text-align:right">Prijs/st</div><div style="text-align:right">Totaal</div>
+<div class="u-gap-8px u-p-6px-16px u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3 u-bdb-1px-solid-border" style="display:grid;grid-template-columns:1fr 60px 80px 80px">
+  <div>Onderdeel</div><div class="u-ta-right">Aantal</div><div class="u-ta-right">Prijs/st</div><div class="u-ta-right">Totaal</div>
 </div>`;
 
   (o.items || []).forEach(item => {
     const p = parts.find(x => x.id === item.partId);
     const lineTotal = (item.price || 0) * (item.qty || 0);
-    html += `<div style="display:grid;grid-template-columns:1fr 60px 80px 80px;gap:8px;padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer" onclick="closeOrdersModal();selPart(${item.partId})">
-  <div><div style="font-weight:500;color:var(--text)">${p ? esc(p.name) : `#${item.partId}`}</div>${p?.IPN ? `<div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace">${esc(p.IPN)}</div>` : ''}</div>
-  <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--text)">${item.qty}</div>
-  <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--text2)">${item.price ? `€${item.price.toFixed(2)}` : '—'}</div>
-  <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--green)">${lineTotal > 0 ? `€${lineTotal.toFixed(2)}` : '—'}</div>
+    html += `<div class="u-gap-8px u-p-8px-16px u-bdb-1px-solid-border u-fs-12px u-cur-pointer" style="display:grid;grid-template-columns:1fr 60px 80px 80px" onclick="closeOrdersModal();selPart(${item.partId})">
+  <div><div class="u-fw-500 u-c-text">${p ? esc(p.name) : `#${item.partId}`}</div>${p?.IPN ? `<div class="u-fs-11px u-c-text3 u-ff-mono">${esc(p.IPN)}</div>` : ''}</div>
+  <div class="u-ta-right u-ff-mono u-c-text">${item.qty}</div>
+  <div class="u-ta-right u-ff-mono u-c-text2">${item.price ? `€${item.price.toFixed(2)}` : '—'}</div>
+  <div class="u-ta-right u-ff-mono u-c-green">${lineTotal > 0 ? `€${lineTotal.toFixed(2)}` : '—'}</div>
 </div>`;
   });
 
   // Receive button if not yet received
   if (o.status !== 'ontvangen' && o.status !== 'geannuleerd') {
-    html += `<div style="padding:12px 16px;border-top:1px solid var(--border)">
-  <button class="btn" onclick="receiveOrder(${o.id})" style="width:100%;font-size:13px">📬 Ontvangen — stock toevoegen</button>
+    html += `<div class="u-p-12px-16px u-bdt-1px-solid-border">
+  <button class="u-w-100pct u-fs-13px btn" onclick="receiveOrder(${o.id})">📬 Ontvangen — stock toevoegen</button>
 </div>`;
   }
 
@@ -3910,7 +4039,7 @@ ${o.notes ? `<div style="padding:8px 16px;font-size:12px;color:var(--text2);bord
 async function receiveOrder(id) {
   const o = orders.find(x => x.id === id); if (!o) return;
   const totalQty = (o.items || []).reduce((s, i) => s + (i.qty || 0), 0);
-  if (!confirm(`Order #${id} ontvangen? ${totalQty} stuks worden aan de voorraad toegevoegd.`)) return;
+  if (!await ask(`Order #${id} ontvangen? ${totalQty} stuks worden aan de voorraad toegevoegd.`, 'Ontvangen')) return;
   const updated = await api(`/api/orders/${id}/receive`, 'POST', { items: o.items });
   const i = orders.findIndex(x => x.id === id); if (i >= 0) orders[i] = updated;
   // Update parts in memory
@@ -3925,7 +4054,7 @@ async function receiveOrder(id) {
 
 async function deleteOrder(id) {
   const o = orders.find(x => x.id === id);
-  if (!o || !confirm(`Verwijder order #${id}?`)) return;
+  if (!o || !await ask(`Verwijder order #${id}?`, 'Verwijderen', true)) return;
   await api(`/api/orders/${id}`, 'DELETE');
   orders = orders.filter(x => x.id !== id);
   renderOrdersList();
@@ -3948,7 +4077,7 @@ function addOrderItem(data = {}) {
 </select>
 <input type="number" placeholder="Aantal" value="${data.qty || 1}" min="1">
 <input type="number" placeholder="€ prijs/st" value="${data.price || ''}" step="0.01" min="0">
-<button type="button" onclick="this.closest('.oe-item-row').remove()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:0">✕</button>`;
+<button class="u-bg-none u-bd-none u-c-text3 u-cur-pointer u-fs-16px u-p-0" type="button" onclick="this.closest('.oe-item-row').remove()">✕</button>`;
   document.getElementById('orderItemRows').appendChild(row);
 }
 
@@ -4055,7 +4184,7 @@ function projGoBack() {
 
 function renderProjectList() {
   if (!projects.length) {
-    document.getElementById('projListView').innerHTML = '<div class="empty" style="padding:50px"><div class="big">🔗</div><p>Nog geen projecten.<br>Maak een project aan en voeg onderdelen toe.</p></div>';
+    document.getElementById('projListView').innerHTML = '<div class="u-p-50px empty"><div class="big">🔗</div><p>Nog geen projecten.<br>Maak een project aan en voeg onderdelen toe.</p></div>';
     return;
   }
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -4067,45 +4196,47 @@ function renderProjectList() {
     if (p.deadline) {
       const dl = new Date(p.deadline);
       const days = Math.round((dl - today) / (1000 * 60 * 60 * 24));
-      if (days < 0) { dlClass = ' deadline-over'; deadlineHtml = `<span style="color:var(--red);font-size:11px">⚠ ${Math.abs(days)}d over deadline</span>`; }
-      else if (days <= 7) { dlClass = ' deadline-warn'; deadlineHtml = `<span style="color:var(--orange);font-size:11px">⏰ ${days}d</span>`; }
-      else { deadlineHtml = `<span style="color:var(--text3);font-size:11px">📅 ${dl.toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' })}</span>`; }
+      if (days < 0) { dlClass = ' deadline-over'; deadlineHtml = `<span class="u-c-red u-fs-11px">⚠ ${Math.abs(days)}d over deadline</span>`; }
+      else if (days <= 7) { dlClass = ' deadline-warn'; deadlineHtml = `<span class="u-c-orange u-fs-11px">⏰ ${days}d</span>`; }
+      else { deadlineHtml = `<span class="u-c-text3 u-fs-11px">📅 ${dl.toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short' })}</span>`; }
     }
     // Cost
     const cost = calcProjectCost(p);
     const sellPrice = p.sellPrice || 0;
     const profit = sellPrice > 0 && cost > 0 ? sellPrice - cost : 0;
-    const costHtml = cost > 0 ? '<span style="color:var(--acc2);font-size:11px">inkoop €' + cost.toFixed(2) + '</span>' : '';
+    const costHtml = cost > 0 ? '<span class="u-c-acc2 u-fs-11px">inkoop €' + cost.toFixed(2) + '</span>' : '';
     // Tags
     const tagsHtml = (p.tags || []).map(t => `<span class="proj-tag">${esc(t)}</span>`).join('');
     // Builds
     const builds = (p.buildHistory || []).length;
-    const buildsHtml = builds > 0 ? `<span style="color:var(--text3);font-size:11px">🔨 ${builds}×</span>` : '';
+    const buildsHtml = builds > 0 ? `<span class="u-c-text3 u-fs-11px">🔨 ${builds}×</span>` : '';
     const bomPct = total > 0 ? Math.round((ready.ok / total) * 100) : 0;
-    const bomBar = total > 0 ? `<div style="width:80px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${bomPct}%;background:${ready.missing > 0 ? 'var(--orange)' : 'var(--green)'};transition:width .3s"></div></div>` : '';
-    const createdHtml = p.created ? `<span style="color:var(--text3);font-size:11px">${new Date(p.created).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>` : '';
+    const bomBar = total > 0 ? `<div class="u-w-80px u-h-4px u-bg-border u-br-2px u-ov-hidden u-fsh-0"><div style="height:100%;width:${bomPct}%;background:${ready.missing > 0 ? 'var(--orange)' : 'var(--green)'};transition:width .3s"></div></div>` : '';
+    const createdHtml = p.created ? `<span class="u-c-text3 u-fs-11px">${new Date(p.created).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>` : '';
     return `<div class="proj-card${dlClass}" onclick="openProjectDetail(${p.id})">
-  <div style="flex:1;min-width:0">
-    <div style="font-weight:700;font-size:14px;color:var(--text);margin-bottom:2px">
-      ${esc(p.name)}${p.version ? ` <span style="font-size:11px;color:var(--acc);font-weight:600">${esc(p.version)}</span>` : ''}
+  <div class="u-fx-1 u-minw-0">
+    <div class="u-fw-700 u-fs-14px u-c-text u-mb-2px">
+      ${esc(p.name)}${p.version ? ` <span class="u-fs-11px u-c-acc-text u-fw-600">${esc(p.version)}</span>` : ''}
     </div>
-    ${p.desc ? `<div style="font-size:12px;color:var(--text2);margin-bottom:4px">${esc(p.desc)}</div>` : ''}
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px">
+    ${p.desc ? `<div class="u-fs-12px u-c-text2 u-mb-4px">${esc(p.desc)}</div>` : ''}
+    <div class="u-ai-center u-gap-8px u-fwr-wrap u-mt-3px" style="display:flex">
       ${bomBar}
-      <span style="font-size:11px;color:var(--text3)">${total} onderdelen${ready.missing > 0 ? ` &bull; <span style="color:var(--red)">${ready.missing} tekort</span>` : total > 0 ? ' &bull; <span style="color:var(--green)">compleet</span>' : ''}</span>
-      ${costHtml}${profit > 0 ? '<span style="color:var(--green);font-size:11px">winst &euro;' + profit.toFixed(2) + '</span>' : ''}${deadlineHtml}${buildsHtml}${tagsHtml}
+      <span class="u-fs-11px u-c-text3">${total} onderdelen${ready.missing > 0 ? ` &bull; <span class="u-c-red">${ready.missing} tekort</span>` : total > 0 ? ' &bull; <span class="u-c-green">compleet</span>' : ''}</span>
+      ${costHtml}${profit > 0 ? '<span class="u-c-green u-fs-11px">winst &euro;' + profit.toFixed(2) + '</span>' : ''}${deadlineHtml}${buildsHtml}${tagsHtml}
     </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
+    <div class="u-ai-center u-gap-8px u-fwr-wrap u-mt-4px" style="display:flex">
       ${createdHtml}
-      ${(p.sellPrice || 0) > 0 ? `<span style="color:var(--text3);font-size:11px">verkoop &euro;${p.sellPrice.toFixed(2)}/st</span>` : ''}
-      ${(p.buildQty || 0) > 1 ? `<span style="color:var(--text3);font-size:11px">${p.buildQty}&times; batch</span>` : ''}
+      ${(p.sellPrice || 0) > 0 ? `<span class="u-c-text3 u-fs-11px">verkoop &euro;${p.sellPrice.toFixed(2)}/st</span>` : ''}
+      ${(p.buildQty || 0) > 1 ? `<span class="u-c-text3 u-fs-11px">${p.buildQty}&times; batch</span>` : ''}
     </div>
   </div>
-  <span class="proj-status ${esc(p.status)}">${esc(p.status)}</span>
-  <button class="abtn" onclick="event.stopPropagation();showProjectQr(${p.id})" title="QR">QR</button>
-  <button class="abtn" onclick="event.stopPropagation();duplicateProject(${p.id})" title="Dupliceer">+</button>
-  <button class="abtn" onclick="event.stopPropagation();openEditProject(${p.id})">edit</button>
-  <button class="abtn del" onclick="event.stopPropagation();deleteProject(${p.id})">x</button>
+  <div class="proj-actions">
+    <span class="proj-status ${esc(p.status)}">${esc(p.status)}</span>
+    <button class="abtn" onclick="event.stopPropagation();showProjectQr(${p.id})" title="QR">QR</button>
+    <button class="abtn" onclick="event.stopPropagation();duplicateProject(${p.id})" title="Dupliceer">Kopie</button>
+    <button class="abtn" onclick="event.stopPropagation();openEditProject(${p.id})">Bewerk</button>
+    <button class="abtn del" onclick="event.stopPropagation();deleteProject(${p.id})" aria-label="Verwijder">✕</button>
+  </div>
 </div>`;
   }).join('');
 }
@@ -4169,55 +4300,55 @@ function renderProjectDetail() {
     const dl = new Date(proj.deadline);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const days = Math.round((dl - today) / (1000 * 60 * 60 * 24));
-    if (days < 0) deadlineWarn = `<span style="color:var(--red)">⚠ ${Math.abs(days)} dagen over deadline!</span>`;
-    else if (days <= 7) deadlineWarn = `<span style="color:var(--orange)">⏰ Deadline over ${days} dagen</span>`;
+    if (days < 0) deadlineWarn = `<span class="u-c-red">⚠ ${Math.abs(days)} dagen over deadline!</span>`;
+    else if (days <= 7) deadlineWarn = `<span class="u-c-orange">⏰ Deadline over ${days} dagen</span>`;
   }
 
   let html = `
 <!-- Header info -->
-<div style="padding:10px 16px;background:var(--surf2);border-bottom:1px solid var(--border);display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px">
-  <span style="color:var(--text2)">${items.length} onderdelen</span>
-  <span style="color:var(--green)">✓ ${status.ok} OK</span>
-  ${status.missing > 0 ? `<span style="color:var(--red)">✗ ${status.missing} tekort</span>` : ''}
-  ${costPerUnit > 0 ? '<span style="color:var(--acc2)">inkoop €' + costPerUnit.toFixed(2) + '/st</span>' : ''}
-  ${sellPrice > 0 ? '<span style="color:var(--text2)">verkoop €' + sellPrice.toFixed(2) + '/st</span>' : ''}
-  ${profitPerUnit > 0 ? '<span style="color:var(--green);font-weight:600">winst €' + profitPerUnit.toFixed(2) + '/st (' + profitPct + '%)</span>' : ''}
+<div class="u-p-10px-16px u-bg-surf2 u-bdb-1px-solid-border u-gap-12px u-fwr-wrap u-ai-center u-fs-12px" style="display:flex">
+  <span class="u-c-text2">${items.length} onderdelen</span>
+  <span class="u-c-green">✓ ${status.ok} OK</span>
+  ${status.missing > 0 ? `<span class="u-c-red">✗ ${status.missing} tekort</span>` : ''}
+  ${costPerUnit > 0 ? '<span class="u-c-acc2">inkoop €' + costPerUnit.toFixed(2) + '/st</span>' : ''}
+  ${sellPrice > 0 ? '<span class="u-c-text2">verkoop €' + sellPrice.toFixed(2) + '/st</span>' : ''}
+  ${profitPerUnit > 0 ? '<span class="u-c-green u-fw-600">winst €' + profitPerUnit.toFixed(2) + '/st (' + profitPct + '%)</span>' : ''}
   ${deadlineWarn}
-  ${proj.created ? `<span style="color:var(--text3);font-size:11px">${new Date(proj.created).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>` : ''}
+  ${proj.created ? `<span class="u-c-text3 u-fs-11px">${new Date(proj.created).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>` : ''}
   ${(proj.tags || []).map(t => `<span class="proj-tag">${esc(t)}</span>`).join('')}
-  <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
-    <input type="number" id="buildQtyInp" value="${buildQty}" min="1" style="width:52px;background:var(--surf);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;padding:3px 6px;text-align:center;outline:none" onchange="updateBuildQty(this.value)" title="Aantal te bouwen">
-    <span style="color:var(--text3);font-size:11px">stuks</span>
-    ${cost > 0 ? '<span style="color:var(--acc2);font-size:12px">inkoop &euro;' + cost.toFixed(2) + '</span>' : ''}
-    ${(proj.uurtarief > 0 && proj.urenPerSt > 0) ? '<span style="color:var(--text3);font-size:11px">arbeid &euro;' + calcArbeidskosten(proj, buildQty).toFixed(2) + '</span>' : ''}
-    ${profitTotal > 0 ? '<span style="color:var(--green);font-size:12px;font-weight:600">winst &euro;' + profitTotal.toFixed(2) + '</span>' : ''}
-    <button class="btn sec" onclick="showProjectQr(${proj.id})" style="font-size:11px;padding:5px 10px">QR</button>
-    <button class="btn sec" onclick="exportBomCSV()" style="font-size:11px;padding:5px 10px">⬇ BOM</button>
-    <button class="btn sec" onclick="importBomCSV()" style="font-size:11px;padding:5px 10px">⬆ BOM</button>
-    <button class="btn sec" onclick="openRevisieModal()" style="font-size:11px;padding:5px 10px">⑂ Revisie</button>
-    <button class="btn" onclick="buildProject()" style="font-size:11px;padding:5px 10px">Bouwen</button>
+  <div class="proj-bar">
+    <input class="u-w-52px u-bd-1px-solid-border u-br-4px u-c-text u-fs-12px u-p-3px-6px u-ta-center u-outline-none" type="number" id="buildQtyInp" value="${buildQty}" min="1" style="background:var(--surf)" onchange="updateBuildQty(this.value)" title="Aantal te bouwen">
+    <span class="u-c-text3 u-fs-11px">stuks</span>
+    ${cost > 0 ? '<span class="u-c-acc2 u-fs-12px">inkoop &euro;' + cost.toFixed(2) + '</span>' : ''}
+    ${(proj.uurtarief > 0 && proj.urenPerSt > 0) ? '<span class="u-c-text3 u-fs-11px">arbeid &euro;' + calcArbeidskosten(proj, buildQty).toFixed(2) + '</span>' : ''}
+    ${profitTotal > 0 ? '<span class="u-c-green u-fs-12px u-fw-600">winst &euro;' + profitTotal.toFixed(2) + '</span>' : ''}
+    <button class="u-fs-11px u-p-5px-10px btn sec" onclick="showProjectQr(${proj.id})">QR</button>
+    <button class="u-fs-11px u-p-5px-10px btn sec" onclick="exportBomCSV()">⬇ BOM</button>
+    <button class="u-fs-11px u-p-5px-10px btn sec" onclick="importBomCSV()">⬆ BOM</button>
+    <button class="u-fs-11px u-p-5px-10px btn sec" onclick="openRevisieModal()">⑂ Revisie</button>
+    <button class="u-fs-11px u-p-5px-10px btn" onclick="buildProject()">Bouwen</button>
   </div>
 </div>
 <!-- Add part row -->
-<div style="padding:10px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center">
-  <select id="bomPartSel" style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:6px 8px;outline:none">
+<div class="bom-add">
+  <select class="u-fx-1 u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-12px u-p-6px-8px u-outline-none" id="bomPartSel" aria-label="Onderdeel toevoegen" style="background:var(--surf2)">
     <option value="">+ Onderdeel toevoegen...</option>
     ${parts.filter(p => p.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(p => `<option value="${p.id}">${esc(p.name)}${p.IPN ? ' (' + p.IPN + ')' : ''}</option>`).join('')}
   </select>
-  <input type="number" id="bomQtySel" value="1" min="1" style="width:60px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:6px 8px;outline:none">
-  <button class="btn" onclick="addBomItem()" style="font-size:12px;padding:6px 12px">+ Toevoegen</button>
+  <input class="u-w-60px u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-12px u-p-6px-8px u-outline-none" type="number" id="bomQtySel" value="1" min="1" style="background:var(--surf2)">
+  <button class="u-fs-12px u-p-6px-12px btn" onclick="addBomItem()">+ Toevoegen</button>
 </div>
 <!-- BOM table header -->
-<div class="bom-row" style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);cursor:default">
-  <div>Onderdeel</div><div style="text-align:right">Nodig</div><div style="text-align:right">Voorraad</div><div style="text-align:right">Prijs p/st</div><div></div>
+<div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3 u-cur-default bom-row">
+  <div>Onderdeel</div><div class="u-ta-right">Nodig</div><div class="u-ta-right">Voorr.</div><div class="u-ta-right">Prijs p/st</div><div></div>
 </div>`;
 
   if (!items.length) {
-    html += '<div style="text-align:center;padding:30px;color:var(--text3);font-size:12px">Nog geen onderdelen. Voeg ze toe hierboven.</div>';
+    html += '<div class="u-ta-center u-p-30px u-c-text3 u-fs-12px">Nog geen onderdelen. Voeg ze toe hierboven.</div>';
   } else {
     items.forEach((item, i) => {
       const p = parts.find(x => x.id === item.partId);
-      if (!p) { html += `<div class="bom-row"><div style="color:var(--text3)">Onderdeel #${item.partId} niet gevonden</div><div></div><div></div><div></div><div><button class="abtn del" onclick="removeBomItem(${i})">✕</button></div></div>`; return; }
+      if (!p) { html += `<div class="bom-row"><div class="u-c-text3">Onderdeel #${item.partId} niet gevonden</div><div></div><div></div><div></div><div><button class="abtn del" onclick="removeBomItem(${i})">✕</button></div></div>`; return; }
       const stock = p.stock || 0;
       const need = item.qty * buildQty;
       const ok = stock >= need;
@@ -4225,11 +4356,11 @@ function renderProjectDetail() {
       const prices = (p.suppliers || []).map(s => s.price).filter(Boolean);
       const price = prices.length ? Math.min(...prices) : 0;
       html += `<div class="bom-row">
-    <div style="cursor:pointer;color:var(--text);font-weight:500" onclick="closeProjectsModal();selPart(${p.id})">${esc(p.name)}<br><span style="font-size:10px;color:var(--text3)">${esc(p.IPN || '')}</span></div>
-    <div style="text-align:right;font-family:'JetBrains Mono',monospace">${buildQty > 1 ? `${item.qty}×${buildQty}=<b>${need}</b>` : item.qty}</div>
+    <div class="u-cur-pointer u-c-text u-fw-500" onclick="closeProjectsModal();selPart(${p.id})">${esc(p.name)}<br><span class="u-fs-11px u-c-text3">${esc(p.IPN || '')}</span></div>
+    <div class="u-ta-right u-ff-mono">${buildQty > 1 ? `${item.qty}×${buildQty}=<b>${need}</b>` : item.qty}</div>
     <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:${ok ? 'var(--green)' : partial ? 'var(--orange)' : 'var(--red)'}">${stock}</div>
-    <div style="text-align:right;font-size:11px;color:var(--text3)">${price > 0 ? '€' + price.toFixed(2) : '—'}</div>
-    <div style="display:flex;gap:4px;justify-content:flex-end">${!ok ? `<button class="abtn" title="AI-vervanging zoeken" onclick="suggestReplacement(${p.id})">🤖</button>` : ''}<button class="abtn del" onclick="removeBomItem(${i})">✕</button></div>
+    <div class="u-ta-right u-fs-11px u-c-text3">${price > 0 ? '€' + price.toFixed(2) : '—'}</div>
+    <div class="u-gap-4px u-jc-flex-end" style="display:flex">${!ok ? `<button class="abtn" title="AI-vervanging zoeken" onclick="suggestReplacement(${p.id})">🤖</button>` : ''}<button class="abtn del" onclick="removeBomItem(${i})">✕</button></div>
   </div>`;
     });
   }
@@ -4237,26 +4368,26 @@ function renderProjectDetail() {
   // Build history
   const history = proj.buildHistory || [];
   if (history.length) {
-    html += `<div style="padding:10px 16px 4px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);border-top:2px solid var(--border);margin-top:8px">🔨 Bouw history</div>`;
+    html += `<div class="u-p-10px-16px-4px u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2 u-bdt-2px-solid-border u-mt-8px">🔨 Bouw history</div>`;
     html += history.map((h, idx) => ({ h, idx })).reverse().map(({ h, idx }) => `
   <div class="build-row">
-    <span style="color:var(--text2);font-family:'JetBrains Mono',monospace;font-size:11px">${new Date(h.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-    <span style="color:var(--acc);font-weight:700">${h.qty}×</span>
-    <span style="color:var(--text3);font-size:11px">${esc(h.note || '')}</span>
-    ${h.cost > 0 ? `<span style="color:var(--green);font-size:11px">€${h.cost.toFixed(2)}</span>` : ''}
-    <span style="margin-left:auto;display:flex;gap:2px">
+    <span class="u-c-text2 u-ff-mono u-fs-11px">${new Date(h.ts).toLocaleDateString(HB_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+    <span class="u-c-acc-text u-fw-700">${h.qty}×</span>
+    <span class="u-c-text3 u-fs-11px">${esc(h.note || '')}</span>
+    ${h.cost > 0 ? `<span class="u-c-green u-fs-11px">€${h.cost.toFixed(2)}</span>` : ''}
+    <span class="u-ml-auto u-gap-2px" style="display:flex">
       <button class="abtn" title="Bewerken" onclick="editBuildEntry(${idx})">✎</button>
       <button class="abtn del" title="Verwijderen" onclick="removeBuildEntry(${idx})">✕</button>
     </span>
   </div>`).join('');
     const totalBuilt = history.reduce((s, h) => s + h.qty, 0);
-    html += `<div style="padding:8px 16px;font-size:12px;color:var(--text2);border-top:1px solid var(--border)">Totaal gebouwd: <b style="color:var(--text)">${totalBuilt} stuks</b></div>`;
+    html += `<div class="u-p-8px-16px u-fs-12px u-c-text2 u-bdt-1px-solid-border">Totaal gebouwd: <b class="u-c-text">${totalBuilt} stuks</b></div>`;
   }
 
   // Revisies sectie
   const relatedRevs = projects.filter(p => p.name === _currentProject.name && p.id !== _currentProject.id);
   if (relatedRevs.length > 0) {
-    html += '<div style="border-top:2px solid var(--border);padding:10px 16px;font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.06em;text-transform:uppercase">Andere revisies</div>';
+    html += '<div class="u-bdt-2px-solid-border u-p-10px-16px u-fs-11px u-fw-700 u-c-text2 u-ls-_06em u-tt-uppercase">Andere revisies</div>';
     html += renderRevisions(_currentProject);
   }
 
@@ -4326,7 +4457,7 @@ async function saveBuildEntry() {
 
 async function removeBuildEntry(idx) {
   const proj = _currentProject;
-  if (!confirm('Deze bouw-registratie verwijderen? Dit past het totaal aantal gebouwd en de winstanalyse aan, maar boekt de voorraad NIET automatisch terug.')) return;
+  if (!await ask('Deze bouw-registratie verwijderen? Dit past het totaal aantal gebouwd en de winstanalyse aan, maar boekt de voorraad NIET automatisch terug.', 'Verwijderen', true)) return;
   proj.buildHistory.splice(idx, 1);
   await api(`/api/projects/${proj.id}`, 'PUT', proj);
   const i = projects.findIndex(p => p.id === proj.id); if (i >= 0) projects[i] = proj;
@@ -4352,7 +4483,7 @@ async function buildProject() {
     ? `Niet genoeg voorraad voor: ${missing.map(i => parts.find(x => x.id === i.partId)?.name || '#' + i.partId).join(', ')}.
 Toch doorgaan?`
     : `Stock aftrekken voor ${buildQty}\u00d7 "${proj.name}"?`;
-  if (!confirm(confirmMsg)) return;
+  if (!await ask(confirmMsg, 'Bouwen')) return;
 
   const note = prompt('Notitie (optioneel, bv. "klant X", "test batch"):', '') ?? '';
 
@@ -4383,7 +4514,7 @@ Toch doorgaan?`
     note, cost: cost.toFixed(2), sellPrice: proj.sellPrice || 0
   });
 
-  if (confirm('Pakbon genereren?')) printPakbon(proj, buildEntry);
+  if (await ask('Pakbon genereren?', 'Pakbon maken')) printPakbon(proj, buildEntry);
 }
 
 function printPakbon(proj, buildEntry) {
@@ -4564,21 +4695,21 @@ function openRevisieModal() {
 
   const wrap = document.createElement('div');
   wrap.innerHTML = `
-    <div style="font-size:12px;color:var(--text2);margin-bottom:12px">
+    <div class="u-fs-12px u-c-text2 u-mb-12px">
       Maakt een kopie van <b>${esc(proj.name)}</b> met een nieuwe versie.<br>
       De BOM wordt gekopieerd, buildhistorie start leeg.
     </div>
-    <div class="field" style="margin-bottom:10px">
+    <div class="u-mb-10px field">
       <label>Nieuwe versienaam</label>
-      <input id="_revVerInp" type="text" value="${esc(suggested)}"
-        style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:13px;padding:8px 10px;outline:none">
+      <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-13px u-p-8px-10px u-outline-none" id="_revVerInp" type="text" value="${esc(suggested)}"
+        style="background:var(--surf2)">
     </div>
-    <div class="field" style="margin-bottom:0">
+    <div class="u-mb-0 field">
       <label>Omschrijving wijzigingen (optioneel)</label>
-      <input id="_revDescInp" type="text" placeholder="bv. PCB v2 met verbeterde voeding"
-        style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:13px;padding:8px 10px;outline:none">
+      <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-13px u-p-8px-10px u-outline-none" id="_revDescInp" type="text" placeholder="bv. PCB v2 met verbeterde voeding"
+        style="background:var(--surf2)">
     </div>
-    ${allVersions.length ? '<div style="margin-top:10px;font-size:11px;color:var(--text3)">Bestaande versies: ' + allVersions.map(v => '<b>' + esc(v) + '</b>').join(', ') + '</div>' : ''}`;
+    ${allVersions.length ? '<div class="u-mt-10px u-fs-11px u-c-text3">Bestaande versies: ' + allVersions.map(v => '<b>' + esc(v) + '</b>').join(', ') + '</div>' : ''}`;
 
   const dlg = _bulkDialog('⑂ Nieuwe revisie aanmaken', wrap, async () => {
     const newVer = document.getElementById('_revVerInp').value.trim();
@@ -4615,21 +4746,21 @@ function openRevisieModal() {
 function renderRevisions(proj) {
   const related = projects.filter(p => p.name === proj.name && p.id !== proj.id)
     .sort((a, b) => (b.version || '').localeCompare(a.version || ''));
-  if (!related.length) return '<div style="padding:16px;color:var(--text3);font-size:12px">Geen andere revisies gevonden voor "' + esc(proj.name) + '".</div>';
-  return '<div style="padding:10px 16px">'
+  if (!related.length) return '<div class="u-p-16px u-c-text3 u-fs-12px">Geen andere revisies gevonden voor "' + esc(proj.name) + '".</div>';
+  return '<div class="u-p-10px-16px">'
     + related.map(r => {
       const totalB = (r.buildHistory || []).reduce((s, h) => s + h.qty, 0);
       const cost = calcProjectCost(r, 1);
       const bom = r.items?.length || 0;
-      return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openProjectDetail(' + r.id + ')">'
-        + '<div style="flex:1">'
-        + '<div style="font-weight:600;font-size:13px">' + esc(r.version || '(geen versie)') + ' <span style="font-size:11px;color:var(--text2)">· ' + esc(r.status) + '</span></div>'
-        + (r.desc ? '<div style="font-size:11px;color:var(--text3);margin-top:1px">' + esc(r.desc) + '</div>' : '')
+      return '<div class="u-ai-center u-gap-10px u-p-10px-0 u-bdb-1px-solid-border u-cur-pointer" style="display:flex" onclick="openProjectDetail(' + r.id + ')">'
+        + '<div class="u-fx-1">'
+        + '<div class="u-fw-600 u-fs-13px">' + esc(r.version || '(geen versie)') + ' <span class="u-fs-11px u-c-text2">· ' + esc(r.status) + '</span></div>'
+        + (r.desc ? '<div class="u-fs-11px u-c-text3 u-mt-1px">' + esc(r.desc) + '</div>' : '')
         + '</div>'
-        + '<span style="font-size:11px;color:var(--text3)">' + bom + ' onderdelen</span>'
-        + (cost > 0 ? '<span style="font-size:11px;color:var(--acc2)">€' + cost.toFixed(2) + '/st</span>' : '')
-        + (totalB > 0 ? '<span style="font-size:11px;color:var(--acc)">' + totalB + '× gebouwd</span>' : '')
-        + '<span style="font-size:11px;color:var(--acc2);font-weight:600">→ open</span>'
+        + '<span class="u-fs-11px u-c-text3">' + bom + ' onderdelen</span>'
+        + (cost > 0 ? '<span class="u-fs-11px u-c-acc2">€' + cost.toFixed(2) + '/st</span>' : '')
+        + (totalB > 0 ? '<span class="u-fs-11px u-c-acc-text">' + totalB + '× gebouwd</span>' : '')
+        + '<span class="u-fs-11px u-c-acc2 u-fw-600">→ open</span>'
         + '</div>';
     }).join('')
     + '</div>';
@@ -4654,7 +4785,7 @@ async function duplicateProject(id) {
 
 async function deleteProject(id) {
   const p = projects.find(x => x.id === id);
-  if (!p || !confirm(`Verwijder project "${p.name}"?`)) return;
+  if (!p || !await ask(`Verwijder project "${p.name}"?`, 'Verwijderen', true)) return;
   await api(`/api/projects/${id}`, 'DELETE');
   projects = projects.filter(x => x.id !== id);
   renderProjectList();
@@ -4680,17 +4811,17 @@ function showProjectQr(id) {
   ovl.className = 'overlay open';
   ovl.style.zIndex = '600';
   ovl.innerHTML = `
-    <div class="modal" style="width:360px;text-align:center">
-      <div class="mhdr"><h3>QR &mdash; ${esc(proj.name)}${proj.version ? ' <span style="color:var(--acc);font-size:11px">' + esc(proj.version) + '</span>' : ''}</h3>
+    <div class="u-w-360px u-ta-center modal">
+      <div class="mhdr"><h3>QR &mdash; ${esc(proj.name)}${proj.version ? ' <span class="u-c-acc-text u-fs-11px">' + esc(proj.version) + '</span>' : ''}</h3>
         <button class="xcls" onclick="document.getElementById('projQrOvl').remove()">&#10005;</button>
       </div>
-      <div class="mbdy" style="padding:16px 20px;display:flex;flex-direction:column;align-items:center;gap:12px">
-        <div id="projQrCanvas" style="background:#fff;padding:10px;border-radius:8px;display:inline-block"></div>
-        <div style="font-size:11px;color:var(--text3);word-break:break-all">${esc(url)}</div>
-        <div style="font-size:11px;color:var(--text2);text-align:left;width:100%;padding:8px 10px;background:var(--surf2);border-radius:6px;border:1px solid var(--border)">${esc(infoLines)}</div>
-        <div style="display:flex;gap:8px">
-          <button class="btn sec" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('URL gekopieerd'))" style="font-size:11px">&#128203; Kopieer URL</button>
-          <button class="btn sec" onclick="projQrDownload()" style="font-size:11px">&#11015; PNG</button>
+      <div class="u-p-16px-20px u-fd-column u-ai-center u-gap-12px mbdy" style="display:flex">
+        <div class="u-p-10px u-br-8px" id="projQrCanvas" style="background:#fff;display:inline-block"></div>
+        <div class="u-fs-11px u-c-text3 u-word-break-break-all">${esc(url)}</div>
+        <div class="u-fs-11px u-c-text2 u-ta-left u-w-100pct u-p-8px-10px u-bg-surf2 u-bd-1px-solid-border">${esc(infoLines)}</div>
+        <div class="u-gap-8px" style="display:flex">
+          <button class="u-fs-11px btn sec" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('URL gekopieerd'))">&#128203; Kopieer URL</button>
+          <button class="u-fs-11px btn sec" onclick="projQrDownload()">&#11015; PNG</button>
         </div>
       </div>
     </div>`;
@@ -4702,7 +4833,7 @@ function showProjectQr(id) {
       if (!qrDraw(c, url, 200, 0)) throw new Error('qr');
       document.getElementById('projQrCanvas').appendChild(c);
     } catch (e) {
-      document.getElementById('projQrCanvas').innerHTML = '<div style="color:var(--red);padding:16px">QR genereren mislukt</div>';
+      document.getElementById('projQrCanvas').innerHTML = '<div class="u-c-red u-p-16px">QR genereren mislukt</div>';
     }
   }, 50);
 }
@@ -4810,86 +4941,76 @@ function openWinstAnalyse() {
   });
   const years = Object.keys(yearMap).map(Number).sort((a, b) => b - a);
 
-  // SVG bar chart
+  // Balken per project: inkoop + winst op dezelfde schaal
   const maxVal = Math.max(...projData.map(p => Math.max(p.totalCost, p.totalRev)), 1);
-  const barH = 20, gap = 8, W = 500;
-  const bars = projData.map((p, i) => {
-    const y = i * (barH * 2 + gap);
-    const costW = Math.round((p.totalCost / maxVal) * (W - 100));
-    const revW = Math.round((p.totalRev / maxVal) * (W - 100));
-    return `<g transform="translate(0,${y})">
-      <text x="0" y="${barH - 4}" font-size="10" fill="var(--text2)">${esc(p.name.slice(0, 22))}</text>
-      <rect x="0" y="${barH + 2}" width="${costW}" height="${barH - 4}" rx="2" fill="var(--acc2)" opacity=".8"/>
-      <text x="${costW + 4}" y="${barH + barH - 4}" font-size="9" fill="var(--text3)">€${p.totalCost.toFixed(0)}</text>
-      <rect x="${costW + 40}" y="${barH + 2}" width="${Math.max(0, revW - costW)}" height="${barH - 4}" rx="2" fill="var(--green)" opacity=".8"/>
-      ${p.profit > 0 ? `<text x="${revW + 44}" y="${barH + barH - 4}" font-size="9" fill="var(--green)">+€${p.profit.toFixed(0)}</text>` : ''}
-    </g>`;
-  }).join('');
-
-  const svgH = projData.length * (barH * 2 + gap) + 20;
+  const pct = v => (Math.max(0, v) / maxVal * 100).toFixed(1);
+  const bars = projData.map(p => `<div class="wa-row">
+      <div class="wa-top"><span>${esc(p.name)}</span><b style="color:${p.profit > 0 ? 'var(--green)' : 'var(--red)'}">€${p.profit.toFixed(2)}</b></div>
+      <div class="wa-track"><i style="width:${pct(p.totalCost)}%;background:var(--text3)"></i><i style="width:${pct(p.profit)}%;background:var(--green)"></i></div>
+    </div>`).join('');
 
   const ovl = document.createElement('div');
   ovl.className = 'overlay open';
   ovl.style.zIndex = '600';
-  ovl.innerHTML = `<div class="modal" style="width:640px;max-height:88vh">
+  ovl.innerHTML = `<div class="u-w-640px u-maxh-88vh modal">
     <div class="mhdr"><h3>📊 Winstanalyse</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
-    <div class="mbdy" style="padding:0;overflow-y:auto">
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)">
-        <div style="text-align:center"><div style="font-size:20px;font-weight:700;color:var(--acc2)">€${totalCost.toFixed(2)}</div><div style="font-size:11px;color:var(--text2)">Totale inkoop</div></div>
-        <div style="text-align:center"><div style="font-size:20px;font-weight:700;color:var(--text)">€${totalRev.toFixed(2)}</div><div style="font-size:11px;color:var(--text2)">Totale omzet</div></div>
-        <div style="text-align:center"><div style="font-size:20px;font-weight:700;color:var(--green)">€${totalProfit.toFixed(2)}</div><div style="font-size:11px;color:var(--text2)">Totale winst</div></div>
+    <div class="u-p-0 u-overflow-y-auto mbdy">
+      <div class="u-gap-10px u-p-14px-16px u-bdb-1px-solid-border" style="display:grid;grid-template-columns:1fr 1fr 1fr">
+        <div class="u-ta-center"><div class="u-fs-20px u-fw-700 u-c-acc2">€${totalCost.toFixed(2)}</div><div class="u-fs-11px u-c-text2">Totale inkoop</div></div>
+        <div class="u-ta-center"><div class="u-fs-20px u-fw-700 u-c-text">€${totalRev.toFixed(2)}</div><div class="u-fs-11px u-c-text2">Totale omzet</div></div>
+        <div class="u-ta-center"><div class="u-fs-20px u-fw-700 u-c-green">€${totalProfit.toFixed(2)}</div><div class="u-fs-11px u-c-text2">Totale winst</div></div>
       </div>
-      ${projData.length === 0 ? '<p style="padding:20px;color:var(--text3)">Nog geen builds met verkoopprijs.</p>' : `
-      <div style="padding:14px 16px">
-        <div style="display:flex;gap:14px;margin-bottom:10px;font-size:11px">
-          <span><span style="display:inline-block;width:10px;height:10px;background:var(--acc2);border-radius:2px;margin-right:4px"></span>Inkoop</span>
-          <span><span style="display:inline-block;width:10px;height:10px;background:var(--green);border-radius:2px;margin-right:4px"></span>Winst</span>
+      ${projData.length === 0 ? '<p class="u-p-20px u-c-text3">Nog geen builds met verkoopprijs.</p>' : `
+      <div class="u-p-14px-16px">
+        <div class="u-gap-14px u-mb-10px u-fs-11px" style="display:flex">
+          <span><span class="u-w-10px u-h-10px u-bg-text3 u-br-2px u-mr-4px" style="display:inline-block"></span>Inkoop</span>
+          <span><span class="u-w-10px u-h-10px u-bg-green u-br-2px u-mr-4px" style="display:inline-block"></span>Winst</span>
         </div>
-        <svg width="100%" viewBox="0 0 ${W} ${svgH}" style="overflow:visible;max-width:100%">${bars}</svg>
+        ${bars}
       </div>
-      <table style="width:100%;border-collapse:collapse;font-size:12px">
-        <thead><tr style="background:var(--surf2)">
-          <th style="padding:7px 12px;text-align:left;color:var(--text2);font-size:10px">Project</th>
-          <th style="padding:7px 8px;text-align:right;color:var(--text2);font-size:10px">Gebouwd</th>
-          <th style="padding:7px 8px;text-align:right;color:var(--text2);font-size:10px">Inkoop</th>
-          <th style="padding:7px 8px;text-align:right;color:var(--text2);font-size:10px">Omzet</th>
-          <th style="padding:7px 8px;text-align:right;color:var(--text2);font-size:10px">Winst</th>
-          <th style="padding:7px 8px;text-align:right;color:var(--text2);font-size:10px">Marge</th>
+      <table class="u-w-100pct u-border-collapse-collapse u-fs-12px tbl-stack">
+        <thead><tr class="u-bg-surf2">
+          <th class="u-p-7px-12px u-ta-left u-c-text2 u-fs-11px">Project</th>
+          <th class="u-p-7px-8px u-ta-right u-c-text2 u-fs-11px">Gebouwd</th>
+          <th class="u-p-7px-8px u-ta-right u-c-text2 u-fs-11px">Inkoop</th>
+          <th class="u-p-7px-8px u-ta-right u-c-text2 u-fs-11px">Omzet</th>
+          <th class="u-p-7px-8px u-ta-right u-c-text2 u-fs-11px">Winst</th>
+          <th class="u-p-7px-8px u-ta-right u-c-text2 u-fs-11px">Marge</th>
         </tr></thead>
         <tbody>${projData.map((p, i) => `<tr style="border-bottom:1px solid var(--border);${i % 2 === 0 ? '' : 'background:var(--surf2)'}">
-          <td style="padding:7px 12px;color:var(--text)">${esc(p.name)}</td>
-          <td style="padding:7px 8px;text-align:right;color:var(--acc)">${p.totalBuilt}×</td>
-          <td style="padding:7px 8px;text-align:right;color:var(--acc2)">€${p.totalCost.toFixed(2)}</td>
-          <td style="padding:7px 8px;text-align:right">€${p.totalRev.toFixed(2)}</td>
-          <td style="padding:7px 8px;text-align:right;color:${p.profit > 0 ? 'var(--green)' : 'var(--red)'}">€${p.profit.toFixed(2)}</td>
-          <td style="padding:7px 8px;text-align:right;color:${p.profit > 0 ? 'var(--green)' : 'var(--text3)'}">
+          <td class="u-p-7px-12px u-c-text">${esc(p.name)}</td>
+          <td class="u-p-7px-8px u-ta-right u-c-acc-text" data-l="Gebouwd">${p.totalBuilt}×</td>
+          <td class="u-p-7px-8px u-ta-right u-c-acc2" data-l="Inkoop">€${p.totalCost.toFixed(2)}</td>
+          <td class="u-p-7px-8px u-ta-right" data-l="Omzet">€${p.totalRev.toFixed(2)}</td>
+          <td data-l="Winst" style="padding:7px 8px;text-align:right;color:${p.profit > 0 ? 'var(--green)' : 'var(--red)'}">€${p.profit.toFixed(2)}</td>
+          <td data-l="Marge" style="padding:7px 8px;text-align:right;color:${p.profit > 0 ? 'var(--green)' : 'var(--text3)'}">
             ${p.totalCost > 0 ? Math.round((p.profit / p.totalCost) * 100) + '%' : '—'}
           </td>
         </tr>`).join('')}</tbody>
       </table>`}
       ${years.length > 0 ? `
-      <div style="padding:14px 16px;border-top:2px solid var(--border)">
-        <div style="font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">📅 Jaaroverzicht</div>
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
-          <thead><tr style="background:var(--surf2)">
-            <th style="padding:6px 10px;text-align:left;color:var(--text2);font-size:10px">Jaar</th>
-            <th style="padding:6px 8px;text-align:right;color:var(--text2);font-size:10px">Geïnvesteerd</th>
-            <th style="padding:6px 8px;text-align:right;color:var(--text2);font-size:10px">Omzet</th>
-            <th style="padding:6px 8px;text-align:right;color:var(--text2);font-size:10px">Winst</th>
-            <th style="padding:6px 8px;text-align:right;color:var(--text2);font-size:10px">Uren</th>
-            <th style="padding:6px 8px;text-align:right;color:var(--text2);font-size:10px">€/uur</th>
+      <div class="u-p-14px-16px u-bdt-2px-solid-border">
+        <div class="u-fs-11px u-fw-700 u-c-text2 u-ls-_06em u-tt-uppercase u-mb-8px">📅 Jaaroverzicht</div>
+        <table class="u-w-100pct u-border-collapse-collapse u-fs-12px tbl-stack">
+          <thead><tr class="u-bg-surf2">
+            <th class="u-p-6px-10px u-ta-left u-c-text2 u-fs-11px">Jaar</th>
+            <th class="u-p-6px-8px u-ta-right u-c-text2 u-fs-11px">Geïnvesteerd</th>
+            <th class="u-p-6px-8px u-ta-right u-c-text2 u-fs-11px">Omzet</th>
+            <th class="u-p-6px-8px u-ta-right u-c-text2 u-fs-11px">Winst</th>
+            <th class="u-p-6px-8px u-ta-right u-c-text2 u-fs-11px">Uren</th>
+            <th class="u-p-6px-8px u-ta-right u-c-text2 u-fs-11px">€/uur</th>
           </tr></thead>
           <tbody>${years.map((y, i) => {
     const d = yearMap[y];
     const profit = d.rev - d.cost;
     const perHour = d.hours > 0 ? profit / d.hours : null;
     return `<tr style="border-bottom:1px solid var(--border);${i % 2 === 0 ? '' : 'background:var(--surf2)'}">
-            <td style="padding:6px 10px;color:var(--text);font-weight:600">${y}</td>
-            <td style="padding:6px 8px;text-align:right;color:var(--acc2)">€${d.cost.toFixed(2)}</td>
-            <td style="padding:6px 8px;text-align:right">€${d.rev.toFixed(2)}</td>
-            <td style="padding:6px 8px;text-align:right;color:${profit > 0 ? 'var(--green)' : 'var(--red)'}">€${profit.toFixed(2)}</td>
-            <td style="padding:6px 8px;text-align:right;color:var(--text3)">${d.hours.toFixed(1)}u</td>
-            <td style="padding:6px 8px;text-align:right;color:${perHour === null ? 'var(--text3)' : perHour > 0 ? 'var(--green)' : 'var(--red)'}">${perHour === null ? '—' : '€' + perHour.toFixed(2)}</td>
+            <td class="u-p-6px-10px u-c-text u-fw-600">${y}</td>
+            <td class="u-p-6px-8px u-ta-right u-c-acc2" data-l="Geïnvesteerd">€${d.cost.toFixed(2)}</td>
+            <td class="u-p-6px-8px u-ta-right" data-l="Omzet">€${d.rev.toFixed(2)}</td>
+            <td data-l="Winst" style="padding:6px 8px;text-align:right;color:${profit > 0 ? 'var(--green)' : 'var(--red)'}">€${profit.toFixed(2)}</td>
+            <td class="u-p-6px-8px u-ta-right u-c-text3" data-l="Uren">${d.hours.toFixed(1)}u</td>
+            <td data-l="€/uur" style="padding:6px 8px;text-align:right;color:${perHour === null ? 'var(--text3)' : perHour > 0 ? 'var(--green)' : 'var(--red)'}">${perHour === null ? '—' : '€' + perHour.toFixed(2)}</td>
           </tr>`;
   }).join('')}</tbody>
         </table>
@@ -4914,28 +5035,28 @@ function fmtTs(ts) {
 }
 
 function fmtDelta(delta) {
-  if (delta > 0) return `<span style="color:var(--green)">+${delta}</span>`;
-  if (delta < 0) return `<span style="color:var(--red)">${delta}</span>`;
-  return `<span style="color:var(--text3)">=${delta}</span>`;
+  if (delta > 0) return `<span class="u-c-green">+${delta}</span>`;
+  if (delta < 0) return `<span class="u-c-red">${delta}</span>`;
+  return `<span class="u-c-text3">=${delta}</span>`;
 }
 
 function histRowHtml(h) {
   const supp = h.suppId ? suppById(h.suppId) : null;
   const suppDot = supp ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${esc(supp.color || '#888')};margin-right:3px"></span>${esc(supp.name)}` : '';
   const priceHtml = h.price_paid > 0 && h.delta > 0
-    ? `<div style="display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap">
-        ${suppDot ? `<span style="font-size:10px;color:var(--text3)">${suppDot}</span>` : ''}
-        <span style="font-size:11px;color:var(--green);font-weight:600">&euro;${h.price_paid.toFixed(2)}/st</span>
-        <span style="font-size:10px;color:var(--text3)">totaal &euro;${(h.price_paid * h.delta).toFixed(2)}</span>
+    ? `<div class="u-ai-center u-gap-6px u-mt-2px u-fwr-wrap" style="display:flex">
+        ${suppDot ? `<span class="u-fs-11px u-c-text3">${suppDot}</span>` : ''}
+        <span class="u-fs-11px u-c-green u-fw-600">&euro;${h.price_paid.toFixed(2)}/st</span>
+        <span class="u-fs-11px u-c-text3">totaal &euro;${(h.price_paid * h.delta).toFixed(2)}</span>
        </div>`
     : '';
-  const noteHtml = h.note ? `<div style="font-size:10px;color:var(--text3);margin-top:1px">${esc(h.note)}</div>` : '';
-  return `<div style="padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px">
-<div style="display:grid;grid-template-columns:1fr 80px 100px 80px;gap:8px;align-items:start">
-  <div style="color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-weight:500" onclick="closeHistModal();selPart(${h.partId})">${esc(h.partName)}</div>
-  <div style="text-align:right;font-family:'JetBrains Mono',monospace">${fmtDelta(h.delta)}</div>
-  <div style="text-align:right;font-family:'JetBrains Mono',monospace;color:var(--text2)">${h.from} → ${h.to}</div>
-  <div style="text-align:right;font-size:10px;color:var(--text3)">${fmtTs(h.ts)}</div>
+  const noteHtml = h.note ? `<div class="u-fs-11px u-c-text3 u-mt-1px">${esc(h.note)}</div>` : '';
+  return `<div class="u-p-8px-16px u-bdb-1px-solid-border u-fs-12px">
+<div class="u-gap-8px u-ai-start" style="display:grid;grid-template-columns:1fr 80px 100px 80px">
+  <div class="u-c-text u-ov-hidden u-to-ellipsis u-ws-nowrap u-cur-pointer u-fw-500" onclick="closeHistModal();selPart(${h.partId})">${esc(h.partName)}</div>
+  <div class="u-ta-right u-ff-mono">${fmtDelta(h.delta)}</div>
+  <div class="u-ta-right u-ff-mono u-c-text2">${h.from} → ${h.to}</div>
+  <div class="u-ta-right u-fs-11px u-c-text3">${fmtTs(h.ts)}</div>
 </div>
 ${priceHtml}${noteHtml}
   </div>`;
@@ -4945,33 +5066,33 @@ ${priceHtml}${noteHtml}
 async function loadHistTab() {
   if (!selId) return;
   const el = document.getElementById('histList');
-  el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3);font-size:12px"><i class="spin">⟳</i> Laden…</div>';
+  el.innerHTML = '<div class="u-ta-center u-p-20px u-c-text3 u-fs-12px"><i class="spin">⟳</i> Laden…</div>';
   try {
     const hist = await api(`/api/history?partId=${selId}`);
     if (!hist.length) {
-      el.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text3);font-size:12px">Nog geen voorraadwijzigingen</div>';
+      el.innerHTML = '<div class="u-ta-center u-p-30px u-c-text3 u-fs-12px">Nog geen voorraadwijzigingen</div>';
       return;
     }
     // Sparkline at top
-    const sparkHtml = `<div style="padding:12px 16px;border-bottom:1px solid var(--border)">
-  <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:6px">Voorraad over tijd</div>
+    const sparkHtml = `<div class="u-p-12px-16px u-bdb-1px-solid-border">
+  <div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3 u-mb-6px">Voorraad over tijd</div>
   ${drawSparkline(hist.slice().reverse(), selId)}
 </div>`;
     // Totale inkoopwaarde berekenen
     const totalSpend = hist.filter(h => h.delta > 0 && h.price_paid > 0)
       .reduce((s, h) => s + (h.price_paid * h.delta), 0);
     const spendHtml = totalSpend > 0
-      ? `<div style="padding:8px 16px;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);display:flex;gap:12px;flex-wrap:wrap">
-          <span>Totaal betaald: <b style="color:var(--green)">&euro;${totalSpend.toFixed(2)}</b></span>
-          <span style="color:var(--text3)">(${hist.filter(h => h.delta > 0 && h.price_paid > 0).length} inkopen met prijs)</span>
+      ? `<div class="u-p-8px-16px u-fs-11px u-c-text2 u-bdb-1px-solid-border u-gap-12px u-fwr-wrap" style="display:flex">
+          <span>Totaal betaald: <b class="u-c-green">&euro;${totalSpend.toFixed(2)}</b></span>
+          <span class="u-c-text3">(${hist.filter(h => h.delta > 0 && h.price_paid > 0).length} inkopen met prijs)</span>
          </div>` : '';
     el.innerHTML = sparkHtml + spendHtml + `
-  <div style="display:grid;grid-template-columns:1fr 80px 100px 80px;gap:8px;padding:6px 16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border)">
-    <div>Mutatie / Prijs</div><div style="text-align:right">Wijziging</div><div style="text-align:right">Van → Naar</div><div style="text-align:right">Wanneer</div>
+  <div class="u-gap-8px u-p-6px-16px u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3 u-bdb-1px-solid-border" style="display:grid;grid-template-columns:1fr 80px 100px 80px">
+    <div>Mutatie / Prijs</div><div class="u-ta-right">Wijziging</div><div class="u-ta-right">Van → Naar</div><div class="u-ta-right">Wanneer</div>
   </div>
   ${hist.map(histRowHtml).join('')}`;
   } catch (e) {
-    el.innerHTML = `<div style="padding:16px;color:var(--red);font-size:12px">⚠ ${esc(e.message)}</div>`;
+    el.innerHTML = `<div class="u-p-16px u-c-red u-fs-12px">⚠ ${esc(e.message)}</div>`;
   }
 }
 
@@ -4979,13 +5100,13 @@ async function loadHistTab() {
 let _histAll = [];
 async function openHistModal() {
   document.getElementById('histSrch').value = '';
-  document.getElementById('histModalList').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text3)"><i class="spin">⟳</i> Laden…</div>';
+  document.getElementById('histModalList').innerHTML = '<div class="u-ta-center u-p-30px u-c-text3"><i class="spin">⟳</i> Laden…</div>';
   document.getElementById('histOvl').classList.add('open');
   try {
     _histAll = await api('/api/history');
     renderHistModal();
   } catch (e) {
-    document.getElementById('histModalList').innerHTML = `<div style="padding:16px;color:var(--red);font-size:12px">⚠ ${esc(e.message)}</div>`;
+    document.getElementById('histModalList').innerHTML = `<div class="u-p-16px u-c-red u-fs-12px">⚠ ${esc(e.message)}</div>`;
   }
 }
 function closeHistModal() { document.getElementById('histOvl').classList.remove('open'); }
@@ -4994,12 +5115,12 @@ function renderHistModal() {
   const q = (document.getElementById('histSrch').value || '').toLowerCase();
   const list = q ? _histAll.filter(h => h.partName.toLowerCase().includes(q)) : _histAll;
   if (!list.length) {
-    document.getElementById('histModalList').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3);font-size:13px">Geen resultaten</div>';
+    document.getElementById('histModalList').innerHTML = '<div class="u-ta-center u-p-40px u-c-text3 u-fs-13px">Geen resultaten</div>';
     return;
   }
   document.getElementById('histModalList').innerHTML = `
-<div style="display:grid;grid-template-columns:1fr 80px 100px 80px;gap:8px;padding:6px 16px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surf)">
-  <div>Onderdeel</div><div style="text-align:right">Wijziging</div><div style="text-align:right">Van → Naar</div><div style="text-align:right">Wanneer</div>
+<div class="u-gap-8px u-p-6px-16px u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text3 u-bdb-1px-solid-border u-pos-sticky u-top-0 u-bg-surf" style="display:grid;grid-template-columns:1fr 80px 100px 80px">
+  <div>Onderdeel</div><div class="u-ta-right">Wijziging</div><div class="u-ta-right">Van → Naar</div><div class="u-ta-right">Wanneer</div>
 </div>
 ${list.map(histRowHtml).join('')}`;
 }
@@ -5028,12 +5149,12 @@ function showSearchHistory() {
   el.style.left = rect.left + 'px';
   el.style.width = rect.width + 'px';
   el.innerHTML = filtered.map(h => `
-<div style="padding:7px 12px;font-size:12px;color:var(--text2);cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .1s"
+<div class="u-p-7px-12px u-fs-12px u-c-text2 u-cur-pointer u-ai-center u-gap-8px u-transition-background-_1s" style="display:flex"
   onmouseover="this.style.background='var(--surf2)'" onmouseout="this.style.background=''"
   onclick="pickSearchHistory('${esc(h)}')">
-  <span style="color:var(--text3);font-size:11px">🕐</span>
-  <span style="flex:1">${esc(h)}</span>
-  <span onclick="event.stopPropagation();removeSearchHistory('${esc(h)}')" style="color:var(--text3);font-size:11px;padding:2px 4px">✕</span>
+  <span class="u-c-text3 u-fs-11px">🕐</span>
+  <span class="u-fx-1">${esc(h)}</span>
+  <span class="u-c-text3 u-fs-11px u-p-2px-4px" onclick="event.stopPropagation();removeSearchHistory('${esc(h)}')">✕</span>
 </div>`).join('');
   el.style.display = '';
 }
@@ -5070,40 +5191,40 @@ function renderRelatedParts() {
 
   // Manually linked
   if (related.length) {
-    html += `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:8px">Gekoppeld</div>`;
+    html += `<div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2 u-mb-8px">Gekoppeld</div>`;
     html += related.map(rid => {
       const rp = parts.find(x => x.id === rid);
       if (!rp) return '';
       const q = rp.stock || 0;
-      return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="selPart(${rid})">
-    ${rp.img ? `<img src="${esc(rp.img)}" style="width:28px;height:28px;border-radius:4px;object-fit:cover;flex-shrink:0">` : `<div style="width:28px;height:28px;border-radius:4px;background:var(--surf2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">📦</div>`}
-    <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;color:var(--text)">${esc(rp.name)}</div><div style="font-size:10px;color:var(--text3)">${esc(cat(rp.catId))}</div></div>
-    <span class="${qClass(q, rp.minStock)}" style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700">${q}</span>
-    <button class="abtn del" onclick="event.stopPropagation();unlinkRelated(${rid})" style="font-size:10px" title="Ontkoppelen">✕</button>
+      return `<div class="u-ai-center u-gap-8px u-p-7px-0 u-bdb-1px-solid-border u-cur-pointer" style="display:flex" onclick="selPart(${rid})">
+    ${rp.img ? `<img class="u-w-28px u-h-28px u-br-4px u-object-fit-cover u-fsh-0" src="${esc(rp.img)}">` : `<div class="u-w-28px u-h-28px u-bg-surf2 u-bd-1px-solid-border u-ai-center u-jc-center u-fs-12px u-fsh-0" style="display:flex">📦</div>`}
+    <div class="u-fx-1 u-minw-0"><div class="u-fs-12px u-fw-600 u-c-text">${esc(rp.name)}</div><div class="u-fs-11px u-c-text3">${esc(cat(rp.catId))}</div></div>
+    <span class="u-ff-mono u-fs-12px u-fw-700 ${qClass(q, rp.minStock)}">${q}</span>
+    <button class="u-fs-11px abtn del" onclick="event.stopPropagation();unlinkRelated(${rid})" title="Ontkoppelen">✕</button>
   </div>`;
     }).join('');
   }
 
   // Add link
   html += `<div style="margin:${related.length ? '12px' : '0'} 0 10px;display:flex;gap:6px">
-<select id="relSel" style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:5px 8px;outline:none">
+<select class="u-fx-1 u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-12px u-p-5px-8px u-outline-none" id="relSel" style="background:var(--surf2)">
   <option value="">+ Onderdeel koppelen...</option>
   ${parts.filter(x => x.id !== selId && x.active !== false && !related.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}
 </select>
-<button class="btn" onclick="linkRelated()" style="font-size:12px;padding:5px 10px">Koppel</button>
+<button class="u-fs-12px u-p-5px-10px btn" onclick="linkRelated()">Koppel</button>
   </div>`;
 
   // Suggestions
   if (suggestions.length) {
-    html += `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin:8px 0 6px">Suggesties (zelfde locatie/categorie)</div>`;
+    html += `<div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2 u-m-8px-0-6px">Suggesties (zelfde locatie/categorie)</div>`;
     html += suggestions.map(sp => `
-  <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
-    <div style="flex:1;min-width:0;cursor:pointer" onclick="selPart(${sp.id})"><div style="font-size:12px;color:var(--text2)">${esc(sp.name)}</div></div>
-    <button class="abtn" onclick="quickLinkRelated(${sp.id})" style="font-size:10px">+ Koppel</button>
+  <div class="u-ai-center u-gap-8px u-p-6px-0 u-bdb-1px-solid-border" style="display:flex">
+    <div class="u-fx-1 u-minw-0 u-cur-pointer" onclick="selPart(${sp.id})"><div class="u-fs-12px u-c-text2">${esc(sp.name)}</div></div>
+    <button class="u-fs-11px abtn" onclick="quickLinkRelated(${sp.id})">+ Koppel</button>
   </div>`).join('');
   }
 
-  el.innerHTML = html || '<div style="text-align:center;padding:20px;color:var(--text3);font-size:12px">Geen gerelateerde onderdelen</div>';
+  el.innerHTML = html || '<div class="u-ta-center u-p-20px u-c-text3 u-fs-12px">Geen gerelateerde onderdelen</div>';
 }
 
 async function linkRelated() {
@@ -5135,8 +5256,8 @@ async function unlinkRelated(rid) {
 function relatedInlineHtml(p) {
   const related = (p.related || []).map(rid => parts.find(x => x.id === rid)).filter(Boolean);
   if (!related.length) return '';
-  return `<div class="dr"><span class="dl">Gerelateerd</span><span class="dv" style="font-family:'Inter',sans-serif">
-${related.map(rp => `<span onclick="selPart(${rp.id})" style="cursor:pointer;color:var(--acc2);display:inline-block;margin-right:4px">${esc(rp.name)}</span>`).join('')}
+  return `<div class="dr"><span class="dl">Gerelateerd</span><span class="u-ff-Inter-sans-serif dv">
+${related.map(rp => `<span class="u-cur-pointer u-c-acc2 u-mr-4px" onclick="selPart(${rp.id})" style="display:inline-block">${esc(rp.name)}</span>`).join('')}
   </span></div>`;
 }
 
@@ -5211,15 +5332,15 @@ function openSuggestions() {
   if (!window._suggestions?.length) return;
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:480px">
+  modal.innerHTML = `<div class="u-w-480px modal">
 <div class="mhdr"><h3>💡 Suggesties</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
 <div class="mbdy">
-  ${window._suggestions.map(s => `<div style="padding:10px 0;border-bottom:1px solid var(--border);font-size:12px">
-    <div style="color:var(--text);margin-bottom:4px">${esc(s.msg)}</div>
-    <div style="display:flex;gap:6px">
-      <button class="abtn" onclick="this.closest('.overlay').remove();selPart(${s.part.id})" style="font-size:11px">Bekijk</button>
-      ${s.type === 'inactive' ? `<button class="abtn" onclick="archivePart(${s.part.id},this)" style="font-size:11px">Archiveer</button>` : ''}
-      ${s.type === 'noloc' ? `<button class="abtn" onclick="this.closest('.overlay').remove();openEdit(${s.part.id})" style="font-size:11px">Locatie instellen</button>` : ''}
+  ${window._suggestions.map(s => `<div class="u-p-10px-0 u-bdb-1px-solid-border u-fs-12px">
+    <div class="u-c-text u-mb-4px">${esc(s.msg)}</div>
+    <div class="u-gap-6px" style="display:flex">
+      <button class="u-fs-11px abtn" onclick="this.closest('.overlay').remove();selPart(${s.part.id})">Bekijk</button>
+      ${s.type === 'inactive' ? `<button class="u-fs-11px abtn" onclick="archivePart(${s.part.id},this)">Archiveer</button>` : ''}
+      ${s.type === 'noloc' ? `<button class="u-fs-11px abtn" onclick="this.closest('.overlay').remove();openEdit(${s.part.id})">Locatie instellen</button>` : ''}
     </div>
   </div>`).join('')}
 </div>
@@ -5270,12 +5391,12 @@ function openRefreshSettings() {
   const opts = [0, 1, 2, 5, 10, 15, 30];
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:320px">
+  modal.innerHTML = `<div class="u-w-320px modal">
 <div class="mhdr"><h3>🔄 Auto-refresh</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
 <div class="mbdy">
   <div class="field">
     <label>Vernieuwen elke</label>
-    <select id="refreshSel" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:13px;padding:7px 10px;outline:none">
+    <select class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-13px u-p-7px-10px u-outline-none" id="refreshSel" style="background:var(--surf2)">
       <option value="0" ${_refreshInterval === 0 ? 'selected' : ''}>Uitgeschakeld</option>
       <option value="1" ${_refreshInterval === 1 ? 'selected' : ''}>1 minuut</option>
       <option value="2" ${_refreshInterval === 2 ? 'selected' : ''}>2 minuten</option>
@@ -5285,7 +5406,7 @@ function openRefreshSettings() {
       <option value="30" ${_refreshInterval === 30 ? 'selected' : ''}>30 minuten</option>
     </select>
   </div>
-  <div style="font-size:11px;color:var(--text2);padding:0 0 4px">
+  <div class="u-fs-11px u-c-text2 u-p-0-0-4px">
     Hiermee worden de gegevens automatisch opgehaald van de server — handig als je de app op meerdere apparaten gebruikt.
   </div>
 </div>
@@ -5322,7 +5443,7 @@ function openPackingSlip() {
   const modal = document.createElement('div');
   modal.className = 'overlay open';
   modal.id = 'packSlipOvl';
-  modal.innerHTML = `<div class="modal" style="width:480px">
+  modal.innerHTML = `<div class="u-w-480px modal">
 <div class="mhdr"><h3>📋 Pakbon genereren</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
 <div class="mbdy">
   <div class="field"><label>Gebaseerd op</label>
@@ -5411,18 +5532,18 @@ function openPackagingCounter() {
 
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:420px">
+  modal.innerHTML = `<div class="u-w-420px modal">
 <div class="mhdr"><h3>📦 Verpakkingsmateriaal</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
-<div class="mbdy" style="padding:0">
+<div class="u-p-0 mbdy">
   ${packParts.length ? packParts.map(p => {
     const q = p.stock || 0, qc = qClass(q, p.minStock);
-    return `<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border)">
-      <div style="flex:1"><div style="font-size:13px;font-weight:600;color:var(--text)">${esc(p.name)}</div><div style="font-size:11px;color:var(--text3)">${esc(loc(p.locId))}</div></div>
-      <button onclick="quickAdj(${p.id},-1,this)" style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;width:32px;height:32px;font-size:18px;cursor:pointer;color:var(--text2)">−</button>
-      <span id="pkq-${p.id}" class="${qc}" style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;min-width:32px;text-align:center">${q}</span>
-      <button onclick="quickAdj(${p.id},1,this)" style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;width:32px;height:32px;font-size:18px;cursor:pointer;color:var(--text2)">+</button>
+    return `<div class="u-ai-center u-gap-10px u-p-10px-16px u-bdb-1px-solid-border" style="display:flex">
+      <div class="u-fx-1"><div class="u-fs-13px u-fw-600 u-c-text">${esc(p.name)}</div><div class="u-fs-11px u-c-text3">${esc(loc(p.locId))}</div></div>
+      <button class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-w-32px u-h-32px u-fs-18px u-cur-pointer u-c-text2" onclick="quickAdj(${p.id},-1,this)">−</button>
+      <span id="pkq-${p.id}" class="u-ff-mono u-fs-18px u-fw-700 u-minw-32px u-ta-center ${qc}">${q}</span>
+      <button class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-w-32px u-h-32px u-fs-18px u-cur-pointer u-c-text2" onclick="quickAdj(${p.id},1,this)">+</button>
     </div>`;
-  }).join('') : `<div style="text-align:center;padding:30px;color:var(--text3);font-size:12px">Geen verpakkingsmateriaal gevonden.<br>Voeg onderdelen toe aan categorie "Verbruiksartikelen".</div>`}
+  }).join('') : `<div class="u-ta-center u-p-30px u-c-text3 u-fs-12px">Geen verpakkingsmateriaal gevonden.<br>Voeg onderdelen toe aan categorie "Verbruiksartikelen".</div>`}
 </div>
   </div>`;
   document.body.appendChild(modal);
@@ -5451,7 +5572,7 @@ function buildTopLocations() {
 <div class="dash-bar-row">
   <div class="dash-bar-label">${esc(loc(parseInt(id) || id))}</div>
   <div class="dash-bar-track"><div class="dash-bar-fill" style="width:${Math.round(n / max * 100)}%;background:var(--acc2)"></div></div>
-  <div class="dash-bar-count" style="color:var(--acc2)">${n}</div>
+  <div class="u-c-acc2 dash-bar-count">${n}</div>
 </div>`).join('');
 }
 
@@ -5468,22 +5589,22 @@ function buildWeeklyActivity(history) {
     else weeks[key].out += Math.abs(h.delta);
   });
   const sorted = Object.entries(weeks).sort((a, b) => a[0].localeCompare(b[0])).slice(-8);
-  if (sorted.length < 2) return '<p style="color:var(--text3);font-size:12px">Nog niet genoeg data (minimaal 2 weken).</p>';
+  if (sorted.length < 2) return '<p class="u-c-text3 u-fs-12px">Nog niet genoeg data (minimaal 2 weken).</p>';
   const maxVal = Math.max(...sorted.map(([, v]) => Math.max(v.in, v.out)), 1);
   const W = 100 / sorted.length;
-  return `<div style="display:flex;align-items:flex-end;gap:2px;height:80px;margin-bottom:4px">
+  return `<div class="u-ai-flex-end u-gap-2px u-h-80px u-mb-4px" style="display:flex">
 ${sorted.map(([, v]) => `
-  <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;height:100%;justify-content:flex-end">
-    <div style="width:45%;background:var(--green);border-radius:2px 2px 0 0" title="+${v.in}" style2="height:${Math.round(v.in / maxVal * 72)}px"></div>
-    <div style="width:45%;background:var(--orange);border-radius:2px 2px 0 0" title="-${v.out}"></div>
+  <div class="u-fx-1 u-fd-column u-ai-center u-gap-1px u-h-100pct u-jc-flex-end" style="display:flex">
+    <div class="u-w-45pct u-bg-green u-br-2px-2px-0-0" title="+${v.in}" style2="height:${Math.round(v.in / maxVal * 72)}px"></div>
+    <div class="u-w-45pct u-bg-orange u-br-2px-2px-0-0" title="-${v.out}"></div>
   </div>`).join('')}
   </div>
-  <div style="display:flex;gap:2px">
-${sorted.map(([, v]) => `<div style="flex:1;font-size:9px;color:var(--text3);text-align:center;overflow:hidden;text-overflow:ellipsis">${v.label}</div>`).join('')}
+  <div class="u-gap-2px" style="display:flex">
+${sorted.map(([, v]) => `<div class="u-fx-1 u-fs-11px u-c-text3 u-ta-center u-ov-hidden u-to-ellipsis">${v.label}</div>`).join('')}
   </div>
-  <div style="display:flex;gap:12px;margin-top:6px;font-size:11px">
-<span style="color:var(--green)">▬ Ingeboekt</span>
-<span style="color:var(--orange)">▬ Uitgenomen</span>
+  <div class="u-gap-12px u-mt-6px u-fs-11px" style="display:flex">
+<span class="u-c-green">▬ Ingeboekt</span>
+<span class="u-c-orange">▬ Uitgenomen</span>
   </div>`;
 }
 
@@ -5527,7 +5648,7 @@ async function handleScanResult(val, manual) {
     const hit = match || (m2 ? parts.find(p => p.id === +m2[1]) : null);
 
     if (!hit) {
-      resultEl.innerHTML = `Gescand: <b>${esc(val)}</b><br><span style="color:var(--text3)">Geen onderdeel gevonden.</span>`;
+      resultEl.innerHTML = `Gescand: <b>${esc(val)}</b><br><span class="u-c-text3">Geen onderdeel gevonden.</span>`;
       if (!u.ovl) toast('Geen onderdeel gevonden: ' + val);
       if (u.ovl && !manual) setTimeout(startScan, 1200);
       return;
@@ -5705,9 +5826,9 @@ async function bulkAddTag() {
   const ids = getSelectedIds(); if (!ids.length) return;
   const allTags = getAllTags();
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div style="margin-bottom:8px;font-size:12px;color:var(--text2)">Nieuwe tag of kies bestaande:</div>
-    <input id="_bulkTagInp" type="text" placeholder="tag naam..." list="_bulkTagList"
-      style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:13px;padding:7px 10px;outline:none;margin-bottom:6px">
+  wrap.innerHTML = `<div class="u-mb-8px u-fs-12px u-c-text2">Nieuwe tag of kies bestaande:</div>
+    <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-13px u-p-7px-10px u-outline-none u-mb-6px" id="_bulkTagInp" type="text" placeholder="tag naam..." list="_bulkTagList"
+      style="background:var(--surf2)">
     <datalist id="_bulkTagList">${allTags.map(t => `<option value="${esc(t)}">`).join('')}</datalist>`;
   const dlg = _bulkDialog(`🏷 Tag toevoegen aan ${ids.length} onderdelen`, wrap, async () => {
     const tag = document.getElementById('_bulkTagInp').value.trim();
@@ -5746,7 +5867,7 @@ async function bulkRemoveTag() {
 
 async function bulkArchive() {
   const ids = getSelectedIds(); if (!ids.length) return;
-  if (!confirm(`${ids.length} onderdelen archiveren?`)) return;
+  if (!await ask(`${ids.length} onderdelen archiveren?`, 'Archiveren')) return;
   for (const id of ids) {
     const p = parts.find(x => x.id === id); if (!p) continue;
     const updated = await api(`/api/parts/${id}`, 'PUT', { ...p, active: false });
@@ -5757,7 +5878,7 @@ async function bulkArchive() {
 
 async function bulkDelete() {
   const ids = getSelectedIds(); if (!ids.length) return;
-  if (!confirm(`${ids.length} onderdelen permanent verwijderen?`)) return;
+  if (!await ask(`${ids.length} onderdelen permanent verwijderen?`, 'Verwijderen', true)) return;
   for (const id of ids) {
     await api(`/api/parts/${id}`, 'DELETE');
     const i = parts.findIndex(x => x.id === id); if (i >= 0) parts.splice(i, 1);
@@ -5768,7 +5889,7 @@ async function bulkDelete() {
 function _bulkDialog(title, content, onOk) {
   const dlg = document.createElement('div');
   dlg.className = 'overlay open';
-  dlg.innerHTML = `<div class="modal" style="width:400px">
+  dlg.innerHTML = `<div class="u-w-400px modal">
 <div class="mhdr"><h3>${esc(title)}</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
 <div class="mbdy" id="_bulkContent"></div>
 <div class="mftr">
@@ -5827,74 +5948,74 @@ async function loadServerConfig() {
 function openWebhookSettings() {
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:540px;max-height:90vh">
+  modal.innerHTML = `<div class="u-w-540px u-maxh-90vh modal">
 <div class="mhdr"><h3>📡 Meldingen instellen</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
-<div class="mbdy" style="padding:0;overflow-y:auto;max-height:calc(90vh - 120px)">
+<div class="u-p-0 u-overflow-y-auto u-maxh-calc-90vh-120px mbdy">
 
   <!-- TELEGRAM SECTIE -->
-  <div style="padding:16px 20px;border-bottom:2px solid var(--border)">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <span style="font-size:18px">✈️</span>
-      <b style="font-size:14px;color:var(--text)">Telegram</b>
-      <span style="font-size:11px;color:var(--text3);margin-left:4px">(aanbevolen)</span>
+  <div class="u-p-16px-20px u-bdb-2px-solid-border">
+    <div class="u-ai-center u-gap-8px u-mb-12px" style="display:flex">
+      <span class="u-fs-18px">✈️</span>
+      <b class="u-fs-14px u-c-text">Telegram</b>
+      <span class="u-fs-11px u-c-text3 u-ml-4px">(aanbevolen)</span>
     </div>
-    <div class="field" style="margin-bottom:10px">
+    <div class="u-mb-10px field">
       <label>Bot Token</label>
       <input type="text" id="tgToken" value="${esc(_tgToken)}" placeholder="123456789:ABCdef..." ${_tgFromServer ? 'disabled' : ''} style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:7px 10px;outline:none${_tgFromServer ? ';opacity:.6' : ''}">
     </div>
-    <div class="field" style="margin-bottom:10px">
+    <div class="u-mb-10px field">
       <label>Chat ID</label>
-      <div style="display:flex;gap:6px">
+      <div class="u-gap-6px" style="display:flex">
         <input type="text" id="tgChatId" value="${esc(_tgChatId)}" placeholder="Jouw chat_id..." ${_tgFromServer ? 'disabled' : ''} style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:7px 10px;outline:none${_tgFromServer ? ';opacity:.6' : ''}">
-        ${_tgFromServer ? '' : '<button class="btn sec" onclick="fetchTgChatId()" style="font-size:11px;white-space:nowrap">🔍 Ophalen</button>'}
+        ${_tgFromServer ? '' : '<button class="u-fs-11px u-ws-nowrap btn sec" onclick="fetchTgChatId()">🔍 Ophalen</button>'}
       </div>
     </div>
-    ${_tgFromServer ? `<div style="font-size:11px;color:var(--green);background:rgba(76,175,80,.1);border-radius:var(--r);padding:6px 10px;margin-bottom:10px">✅ Ingesteld via server (.env) — geldt automatisch voor alle apparaten/browsers. Wijzig dit in <code>TELEGRAM_BOT_TOKEN</code>/<code>TELEGRAM_CHAT_ID</code> op de NAS.</div>` : ''}
-    <div class="field" style="margin-bottom:10px">
+    ${_tgFromServer ? `<div class="u-fs-11px u-c-green u-bg-rgba-76-175-80-_1 u-br-r u-p-6px-10px u-mb-10px">✅ Ingesteld via server (.env) — geldt automatisch voor alle apparaten/browsers. Wijzig dit in <code>TELEGRAM_BOT_TOKEN</code>/<code>TELEGRAM_CHAT_ID</code> op de NAS.</div>` : ''}
+    <div class="u-mb-10px field">
       <label>Stuur melding bij</label>
-      <div style="display:flex;flex-direction:column;gap:5px">
+      <div class="u-fd-column u-gap-5px" style="display:flex">
         ${[
       ['low_stock', '⚠️ Voorraad onder minimum'],
       ['expiry', '⏰ Verloopdatum binnen 7 dagen'],
       ['stock_change', '🔢 Elke voorraadwijziging'],
       ['build', '🔨 Build voltooid'],
-    ].map(([k, l]) => `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0">
-          <input type="checkbox" class="tg-evt" value="${k}" ${_tgEvents.includes(k) ? 'checked' : ''} style="width:auto"> ${l}
+    ].map(([k, l]) => `<label class="u-ai-center u-gap-8px u-fs-12px u-cur-pointer u-tt-none u-ls-0" style="display:flex">
+          <input type="checkbox" class="u-w-auto tg-evt" value="${k}" ${_tgEvents.includes(k) ? 'checked' : ''}> ${l}
         </label>`).join('')}
       </div>
     </div>
-    <div style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;font-size:11px;color:var(--text2);margin-bottom:10px">
-      <b style="color:var(--text)">Instellen in 2 stappen:</b><br>
-      1. Zoek <b>@BotFather</b> in Telegram → <code style="color:var(--acc2)">/newbot</code> → kopieer de token<br>
+    <div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-10px-12px u-fs-11px u-c-text2 u-mb-10px">
+      <b class="u-c-text">Instellen in 2 stappen:</b><br>
+      1. Zoek <b>@BotFather</b> in Telegram → <code class="u-c-acc2">/newbot</code> → kopieer de token<br>
       2. Stuur een berichtje naar je bot → klik "🔍 Ophalen" voor je Chat ID
     </div>
-    <button class="btn sec" onclick="testTelegram()" style="font-size:12px;width:100%">✈️ Stuur testbericht</button>
+    <button class="u-fs-12px u-w-100pct btn sec" onclick="testTelegram()">✈️ Stuur testbericht</button>
   </div>
 
   <!-- WEBHOOK SECTIE -->
-  <div style="padding:16px 20px">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <span style="font-size:18px">📡</span>
-      <b style="font-size:14px;color:var(--text)">Webhook</b>
-      <span style="font-size:11px;color:var(--text3);margin-left:4px">(Home Assistant / Node-RED)</span>
+  <div class="u-p-16px-20px">
+    <div class="u-ai-center u-gap-8px u-mb-12px" style="display:flex">
+      <span class="u-fs-18px">📡</span>
+      <b class="u-fs-14px u-c-text">Webhook</b>
+      <span class="u-fs-11px u-c-text3 u-ml-4px">(Home Assistant / Node-RED)</span>
     </div>
-    <div class="field" style="margin-bottom:10px">
+    <div class="u-mb-10px field">
       <label>Webhook URL</label>
-      <input type="text" id="whUrl" value="${esc(_webhookUrl)}" placeholder="https://homeassistant.local/api/webhook/hb-inventaris" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:7px 10px;outline:none">
+      <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-12px u-p-7px-10px u-outline-none" type="text" id="whUrl" value="${esc(_webhookUrl)}" placeholder="https://homeassistant.local/api/webhook/hb-inventaris" style="background:var(--surf2)">
     </div>
-    <div class="field" style="margin-bottom:10px">
+    <div class="u-mb-10px field">
       <label>Triggers</label>
-      <div style="display:flex;flex-direction:column;gap:5px">
+      <div class="u-fd-column u-gap-5px" style="display:flex">
         ${[
       ['low_stock', '⚠ Voorraad onder minimum'],
       ['stock_change', '🔢 Elke voorraadwijziging'],
       ['part_added', '➕ Nieuw onderdeel toegevoegd'],
-    ].map(([k, l]) => `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0">
-          <input type="checkbox" class="wh-evt" value="${k}" ${_webhookEvents.includes(k) ? 'checked' : ''} style="width:auto"> ${l}
+    ].map(([k, l]) => `<label class="u-ai-center u-gap-8px u-fs-12px u-cur-pointer u-tt-none u-ls-0" style="display:flex">
+          <input type="checkbox" class="u-w-auto wh-evt" value="${k}" ${_webhookEvents.includes(k) ? 'checked' : ''}> ${l}
         </label>`).join('')}
       </div>
     </div>
-    <button class="btn sec" onclick="testWebhook(document.getElementById('whUrl').value)" style="font-size:12px;width:100%">📡 Stuur testbericht naar HA</button>
+    <button class="u-fs-12px u-w-100pct btn sec" onclick="testWebhook(document.getElementById('whUrl').value)">📡 Stuur testbericht naar HA</button>
   </div>
 
 </div>
@@ -6037,9 +6158,9 @@ function renderTagChips() {
   const chips = document.getElementById('tagChips');
   if (!chips) return;
   chips.innerHTML = _currentTags.map((t, i) => `
-<span style="display:inline-flex;align-items:center;gap:3px;background:var(--acc);color:#000;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:600">
+<span class="u-ai-center u-gap-3px u-bg-acc u-c-000 u-br-10px u-p-2px-8px u-fs-11px u-fw-600" style="display:inline-flex">
   ${esc(t)}
-  <span onclick="removeTag(${i})" style="cursor:pointer;font-size:13px;line-height:1;margin-left:1px">×</span>
+  <span class="u-cur-pointer u-fs-13px u-lh-1 u-ml-1px" onclick="removeTag(${i})">×</span>
 </span>`).join('');
 }
 
@@ -6071,7 +6192,7 @@ function initTagInput() {
     const sug = getAllTags().filter(t => t.includes(q) && !_currentTags.includes(t)).slice(0, 6);
     const el = document.getElementById('tagSuggest');
     if (!sug.length) { el.style.display = 'none'; return; }
-    el.innerHTML = sug.map(t => `<div style="padding:6px 12px;font-size:12px;cursor:pointer;color:var(--text2)" onmousedown="event.preventDefault();addTag('${esc(t)}')" onmouseover="this.style.background='var(--surf2)'" onmouseout="this.style.background=''">${esc(t)}</div>`).join('');
+    el.innerHTML = sug.map(t => `<div class="u-p-6px-12px u-fs-12px u-cur-pointer u-c-text2" onmousedown="event.preventDefault();addTag('${esc(t)}')" onmouseover="this.style.background='var(--surf2)'" onmouseout="this.style.background=''">${esc(t)}</div>`).join('');
     el.style.display = '';
   });
   inp.addEventListener('blur', () => setTimeout(() => document.getElementById('tagSuggest').style.display = 'none', 150));
@@ -6088,8 +6209,8 @@ function getTags() { return [..._currentTags]; }
 // Show tags in detail panel
 function tagsHtml(p) {
   if (!(p.tags || []).length) return '';
-  return `<div class="dr"><span class="dl">Tags</span><span class="dv" style="font-family:'Inter',sans-serif;display:flex;flex-wrap:wrap;gap:3px">
-${p.tags.map(t => `<span onclick="filterByTag('${esc(t)}')" style="background:var(--acc);color:#000;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:600;cursor:pointer">${esc(t)}</span>`).join('')}
+  return `<div class="dr"><span class="dl">Tags</span><span class="u-ff-Inter-sans-serif u-fwr-wrap u-gap-3px dv" style="display:flex">
+${p.tags.map(t => `<span class="u-bg-acc u-c-000 u-br-10px u-p-1px-7px u-fs-11px u-fw-600 u-cur-pointer" onclick="filterByTag('${esc(t)}')">${esc(t)}</span>`).join('')}
   </span></div>`;
 }
 
@@ -6120,36 +6241,36 @@ function _renderCatManager() {
   const rows = parents.map(p => {
     const children = _dbCats.filter(c => c.parent === p.id).sort((a, b) => a.sort - b.sort);
     const childRows = children.map(c => `
-      <div style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px 28px;border-bottom:1px solid var(--border);font-size:12px" id="catrow-${c.id}">
-        <span style="flex:1;color:var(--text2)">${esc(c.name)}</span>
-        <span style="font-size:10px;color:var(--text3)">${parts.filter(x => x.catId === c.id).length} onderdelen</span>
-        <button class="abtn" onclick="editCat(${c.id})" style="font-size:11px">✏</button>
-        <button class="abtn del" onclick="deleteCat(${c.id})" style="font-size:11px">✕</button>
+      <div class="u-ai-center u-gap-8px u-p-5px-8px-5px-28px u-bdb-1px-solid-border u-fs-12px" style="display:flex" id="catrow-${c.id}">
+        <span class="u-fx-1 u-c-text2">${esc(c.name)}</span>
+        <span class="u-fs-11px u-c-text3">${parts.filter(x => x.catId === c.id).length} onderdelen</span>
+        <button class="u-fs-11px abtn" onclick="editCat(${c.id})">✏</button>
+        <button class="u-fs-11px abtn del" onclick="deleteCat(${c.id})">✕</button>
       </div>`).join('');
-    return `<div style="border-bottom:1px solid var(--border)">
-      <div style="display:flex;align-items:center;gap:8px;padding:8px 8px;background:var(--surf2);font-size:13px;font-weight:600" id="catrow-${p.id}">
-        <span style="flex:1;color:var(--text)">${esc(p.icon || '')} ${esc(p.name)}</span>
-        <span style="font-size:10px;color:var(--text3)">${children.length} sub</span>
-        <button class="abtn" onclick="addSubCat(${p.id})" style="font-size:11px" title="Subcategorie toevoegen">+sub</button>
-        <button class="abtn" onclick="editCat(${p.id})" style="font-size:11px">✏</button>
-        <button class="abtn del" onclick="deleteCat(${p.id})" style="font-size:11px">✕</button>
+    return `<div class="u-bdb-1px-solid-border">
+      <div class="u-ai-center u-gap-8px u-p-8px-8px u-fs-13px u-fw-600" style="display:flex;background:var(--surf2)" id="catrow-${p.id}">
+        <span class="u-fx-1 u-c-text">${esc(p.icon || '')} ${esc(p.name)}</span>
+        <span class="u-fs-11px u-c-text3">${children.length} sub</span>
+        <button class="u-fs-11px abtn" onclick="addSubCat(${p.id})" title="Subcategorie toevoegen">+sub</button>
+        <button class="u-fs-11px abtn" onclick="editCat(${p.id})">✏</button>
+        <button class="u-fs-11px abtn del" onclick="deleteCat(${p.id})">✕</button>
       </div>
       ${childRows}
     </div>`;
   }).join('');
 
-  ovl.innerHTML = `<div class="modal" style="width:560px;max-height:88vh">
+  ovl.innerHTML = `<div class="u-w-560px u-maxh-88vh modal">
     <div class="mhdr">
       <h3>🗂 Categorieën beheren</h3>
-      <div style="display:flex;gap:8px">
-        <button class="btn sec" onclick="addParentCat()" style="font-size:12px">+ Hoofdcategorie</button>
+      <div class="u-gap-8px" style="display:flex">
+        <button class="u-fs-12px btn sec" onclick="addParentCat()">+ Hoofdcategorie</button>
         <button class="xcls" onclick="document.getElementById('catMgrOvl').remove()">✕</button>
       </div>
     </div>
-    <div class="mbdy" style="padding:0;overflow-y:auto;max-height:70vh">
-      ${rows || '<div style="padding:20px;color:var(--text3)">Geen categorieën gevonden.</div>'}
+    <div class="u-p-0 u-overflow-y-auto u-maxh-70vh mbdy">
+      ${rows || '<div class="u-p-20px u-c-text3">Geen categorieën gevonden.</div>'}
     </div>
-    <div class="mftr" style="font-size:11px;color:var(--text3)">
+    <div class="u-fs-11px u-c-text3 mftr">
       Wijzigingen zijn direct zichtbaar na opslaan. Herlaad de pagina voor de sidebar.
     </div>
   </div>`;
@@ -6204,7 +6325,7 @@ async function deleteCat(id) {
   if (inUse > 0) { toast(inUse + ' onderdelen gebruiken deze categorie — verwijderen niet mogelijk'); return; }
   const children = _dbCats.filter(c => c.parent === id).length;
   if (children > 0) { toast('Verwijder eerst de ' + children + ' subcategorieën'); return; }
-  if (!confirm('Categorie "' + cat.name + '" verwijderen?')) return;
+  if (!await ask('Categorie "' + cat.name + '" verwijderen?', 'Verwijderen', true)) return;
   try {
     await api('/api/categories/' + id, 'DELETE');
     _dbCats = _dbCats.filter(c => c.id !== id);
@@ -6221,13 +6342,13 @@ function _catEditDialog(existing, parentId, onSave) {
   const parent = parentId ? _dbCats.find(c => c.id === parentId) : null;
   const wrap = document.createElement('div');
   wrap.innerHTML = `
-    ${parent ? '<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Subcategorie van: <b>' + esc(parent.name) + '</b></div>' : ''}
-    <div class="field" style="margin-bottom:10px">
+    ${parent ? '<div class="u-fs-12px u-c-text2 u-mb-10px">Subcategorie van: <b>' + esc(parent.name) + '</b></div>' : ''}
+    <div class="u-mb-10px field">
       <label>Naam</label>
-      <input id="_catNameInp" type="text" value="${esc(existing?.name || '')}" placeholder="bv. Weerstanden SMD"
-        style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:13px;padding:8px 10px;outline:none">
+      <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-13px u-p-8px-10px u-outline-none" id="_catNameInp" type="text" value="${esc(existing?.name || '')}" placeholder="bv. Weerstanden SMD"
+        style="background:var(--surf2)">
     </div>
-    ${!parentId ? '<div class="field" style="margin-bottom:0"><label>Icoon (emoji)</label><input id="_catIconInp" type="text" value="' + esc(existing?.icon || '') + '" placeholder="bv. 🔌" style="width:80px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:16px;padding:8px 10px;outline:none;text-align:center"></div>' : '<input id="_catIconInp" type="hidden" value="">'}`;
+    ${!parentId ? '<div class="u-mb-0 field"><label>Icoon (emoji)</label><input class="u-w-80px u-bd-1px-solid-border u-br-r u-c-text u-fs-16px u-p-8px-10px u-outline-none u-ta-center" id="_catIconInp" type="text" value="' + esc(existing?.icon || '') + '" placeholder="bv. 🔌" style="background:var(--surf2)"></div>' : '<input id="_catIconInp" type="hidden" value="">'}`;
   const title = existing ? '✏ Categorie bewerken' : (parentId ? '+ Subcategorie toevoegen' : '+ Hoofdcategorie toevoegen');
   const dlg = _bulkDialog(title, wrap, async () => {
     const name = document.getElementById('_catNameInp').value.trim();
@@ -6313,14 +6434,14 @@ function openLinksPanel() {
     Object.entries(params).forEach(([k, v]) => { if (v != null) url.searchParams.set(k, String(v)); });
     const href = url.toString();
     const hrefEsc = href.replace(/'/g, "\'");
-    return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">'
-      + '<div style="flex:1;min-width:0">'
-      + '<div style="font-size:12px;font-weight:600;color:var(--text)">' + esc(label) + '</div>'
-      + (desc ? '<div style="font-size:10px;color:var(--text3)">' + esc(desc) + '</div>' : '')
-      + '<div style="font-size:10px;color:var(--acc2);word-break:break-all;margin-top:1px">' + esc(href) + '</div>'
+    return '<div class="u-ai-center u-gap-8px u-p-7px-0 u-bdb-1px-solid-border" style="display:flex">'
+      + '<div class="u-fx-1 u-minw-0">'
+      + '<div class="u-fs-12px u-fw-600 u-c-text">' + esc(label) + '</div>'
+      + (desc ? '<div class="u-fs-11px u-c-text3">' + esc(desc) + '</div>' : '')
+      + '<div class="u-fs-11px u-c-acc2 u-word-break-break-all u-mt-1px">' + esc(href) + '</div>'
       + '</div>'
-      + '<button class="abtn" onclick="navigator.clipboard?.writeText(\'' + hrefEsc + '\').then(()=>toast(\'Gekopieerd!\'))" title="Kopieer" style="flex-shrink:0;font-size:13px">📋</button>'
-      + '<a href="' + href + '" target="_blank" class="abtn" style="text-decoration:none;flex-shrink:0;font-size:13px" title="Open">↗</a>'
+      + '<button class="u-fsh-0 u-fs-13px abtn" onclick="navigator.clipboard?.writeText(\'' + hrefEsc + '\').then(()=>toast(\'Gekopieerd!\'))" title="Kopieer">📋</button>'
+      + '<a href="' + href + '" target="_blank" class="u-td-none u-fsh-0 u-fs-13px abtn" title="Open">↗</a>'
       + '</div>';
   };
 
@@ -6369,16 +6490,16 @@ function openLinksPanel() {
   const ovl = document.createElement('div');
   ovl.className = 'overlay open';
   ovl.style.zIndex = '600';
-  ovl.innerHTML = `<div class="modal" style="width:600px;max-height:88vh">
+  ovl.innerHTML = `<div class="u-w-600px u-maxh-88vh modal">
     <div class="mhdr"><h3>🔗 Links & Deep-links</h3>
       <button class="xcls" onclick="this.closest('.overlay').remove()">✕</button>
     </div>
-    <div class="mbdy" style="padding:0;overflow-y:auto">
+    <div class="u-p-0 u-overflow-y-auto mbdy">
       ${sections.map(s => `
-        <div style="padding:10px 16px 4px;background:var(--surf2);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.06em">${s.title}</div>
-        <div style="padding:4px 16px 8px">${s.links.join('')}</div>
+        <div class="u-p-10px-16px-4px u-bg-surf2 u-bdb-1px-solid-border u-fs-11px u-fw-700 u-c-text2 u-ls-_06em">${s.title}</div>
+        <div class="u-p-4px-16px-8px">${s.links.join('')}</div>
       `).join('')}
-      <div style="padding:12px 16px;font-size:11px;color:var(--text3)">
+      <div class="u-p-12px-16px u-fs-11px u-c-text3">
         Tip: bookmarks maken in de browser → direct naar elke pagina in de inventaris.
       </div>
     </div>
@@ -6400,15 +6521,15 @@ function showHoverPreview(e, id) {
     card.id = '_hoverCard';
     card.style.cssText = 'position:fixed;z-index:9999;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;width:220px;box-shadow:0 4px 20px rgba(0,0,0,.4);pointer-events:none;font-size:12px';
     card.innerHTML =
-      (p.img ? `<img src="${esc(p.img)}" style="width:100%;max-height:80px;object-fit:contain;border-radius:4px;margin-bottom:8px;background:var(--surf)">` : '') +
-      `<div style="font-weight:700;color:var(--text);margin-bottom:2px">${esc(p.name)}</div>` +
-      (p.desc ? `<div style="color:var(--text2);font-size:11px;margin-bottom:6px">${esc(p.desc)}</div>` : '') +
-      `<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px">` +
-      `<span style="color:var(--text3)">📍 ${esc(loc(p.locId))}</span>` +
+      (p.img ? `<img class="u-w-100pct u-maxh-80px u-object-fit-contain u-br-4px u-mb-8px u-bg-surf" src="${esc(p.img)}">` : '') +
+      `<div class="u-fw-700 u-c-text u-mb-2px">${esc(p.name)}</div>` +
+      (p.desc ? `<div class="u-c-text2 u-fs-11px u-mb-6px">${esc(p.desc)}</div>` : '') +
+      `<div class="u-gap-8px u-fwr-wrap u-fs-11px" style="display:flex">` +
+      `<span class="u-c-text3">📍 ${esc(loc(p.locId))}</span>` +
       `<span style="color:${(p.stock || 0) === 0 ? 'var(--red)' : (p.stock || 0) < 5 ? 'var(--orange)' : 'var(--green)'}">${p.stock || 0} st</span>` +
-      (bestPrice ? `<span style="color:var(--acc2)">€${bestPrice.price.toFixed(2)}/st</span>` : '') +
+      (bestPrice ? `<span class="u-c-acc2">€${bestPrice.price.toFixed(2)}/st</span>` : '') +
       `</div>` +
-      ((p.tags || []).length ? `<div style="margin-top:6px;display:flex;gap:3px;flex-wrap:wrap">${p.tags.map(t => `<span style="background:var(--acc);color:#000;border-radius:8px;padding:1px 6px;font-size:10px">${esc(t)}</span>`).join('')}</div>` : '');
+      ((p.tags || []).length ? `<div class="u-mt-6px u-gap-3px u-fwr-wrap" style="display:flex">${p.tags.map(t => `<span class="u-bg-acc u-c-000 u-br-8px u-p-1px-6px u-fs-11px">${esc(t)}</span>`).join('')}</div>` : '');
     document.body.appendChild(card);
     _hovEl = card;
     _posHoverCard(e);
@@ -6444,7 +6565,7 @@ const COL_DEFS = [
   { key: 'modified', label: 'Gewijzigd', cls: 'tdmod', default: false },
 ];
 let _colVis = JSON.parse(localStorage.getItem('hb_col_vis') || 'null') ||
-  Object.fromEntries(COL_DEFS.map(c => [c.key, c.default]));
+  Object.fromEntries(COL_DEFS.map(c => [c.key, c.key === 'cat' ? window.innerWidth >= 1200 : c.default]));
 
 function saveColVis() { localStorage.setItem('hb_col_vis', JSON.stringify(_colVis)); applyColVis(); }
 
@@ -6470,17 +6591,17 @@ function openColSettings() {
   const wrap = document.createElement('div');
   wrap.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 0';
   wrap.innerHTML = COL_DEFS.map(c => `
-    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:4px 0">
-      <input type="checkbox" ${_colVis[c.key] ? 'checked' : ''} onchange="_colVis['${c.key}']=this.checked;saveColVis()"
-        style="width:15px;height:15px;cursor:pointer">
-      <span style="color:var(--text)">${c.label}</span>
+    <label class="u-ai-center u-gap-8px u-fs-13px u-cur-pointer u-p-4px-0" style="display:flex">
+      <input class="u-w-15px u-h-15px u-cur-pointer" type="checkbox" ${_colVis[c.key] ? 'checked' : ''} onchange="_colVis['${c.key}']=this.checked;saveColVis()"
+       >
+      <span class="u-c-text">${c.label}</span>
     </label>`).join('') + `
-    <label style="grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:6px 0;border-top:1px solid var(--border)">
-      <input type="checkbox" ${document.body.classList.contains('dense') ? 'checked' : ''}
-        onchange="try{localStorage.setItem('hb_dense',this.checked?'1':'0')}catch(e){};applyColVis()" style="width:15px;height:15px;cursor:pointer">
-      <span style="color:var(--text)">Compacte regels</span>
+    <label class="u-grid-column-1-1 u-ai-center u-gap-8px u-fs-13px u-cur-pointer u-p-6px-0 u-bdt-1px-solid-border" style="display:flex">
+      <input class="u-w-15px u-h-15px u-cur-pointer" type="checkbox" ${document.body.classList.contains('dense') ? 'checked' : ''}
+        onchange="try{localStorage.setItem('hb_dense',this.checked?'1':'0')}catch(e){};applyColVis()">
+      <span class="u-c-text">Compacte regels</span>
     </label>
-    <button class="btn sec" style="grid-column:1/-1" onclick="resetColVis(this)">Standaardweergave herstellen</button>`;
+    <button class="u-grid-column-1-1 btn sec" onclick="resetColVis(this)">Standaardweergave herstellen</button>`;
   const dlg = _bulkDialog('⚙ Kolommen instellen', wrap, () => { });
   // Change OK to Sluiten
   const okBtn = dlg.querySelector('.btn:not(.sec)');
@@ -6540,18 +6661,18 @@ function openAdvSearch() {
   const modal = document.createElement('div');
   modal.className = 'overlay open';
   modal.id = 'advSearchOvl';
-  modal.innerHTML = `<div class="modal" style="width:480px">
+  modal.innerHTML = `<div class="u-w-480px modal">
 <div class="mhdr"><h3>🔍 Geavanceerd zoeken</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
 <div class="mbdy">
   <div class="frow">
     <div class="field"><label>Categorie</label>
-      <select id="afCat" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:12px;padding:6px 8px;outline:none">
+      <select class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-12px u-p-6px-8px u-outline-none" id="afCat" style="background:var(--surf2)">
         <option value="">Alle categorieën</option>
         ${Object.entries(CATS).sort((a, b) => a[1].localeCompare(b[1], 'nl')).map(([id, n]) => `<option value="${id}" ${String(_advFilter.catId) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}
       </select>
     </div>
     <div class="field"><label>Locatie</label>
-      <select id="afLoc" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:12px;padding:6px 8px;outline:none">
+      <select class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-12px u-p-6px-8px u-outline-none" id="afLoc" style="background:var(--surf2)">
         <option value="">Alle locaties</option>
         ${Object.entries(LOCS).sort((a, b) => a[1].localeCompare(b[1], 'nl')).map(([id, n]) => `<option value="${id}" ${String(_advFilter.locId) === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}
       </select>
@@ -6562,21 +6683,21 @@ function openAdvSearch() {
     <div class="field"><label>Voorraad max</label><input type="number" id="afStockMax" value="${_advFilter.stockMax ?? ''}" min="0" placeholder="∞"></div>
   </div>
   <div class="field"><label>Leverancier</label>
-    <select id="afSupp" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:12px;padding:6px 8px;outline:none">
+    <select class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-12px u-p-6px-8px u-outline-none" id="afSupp" style="background:var(--surf2)">
       <option value="">Alle leveranciers</option>
       ${suppliers.map(s => `<option value="${s.id}" ${_advFilter.suppId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
     </select>
   </div>
   ${allTags.length ? `<div class="field"><label>Tag</label>
-    <select id="afTag" style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:12px;padding:6px 8px;outline:none">
+    <select class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-fs-12px u-p-6px-8px u-outline-none" id="afTag" style="background:var(--surf2)">
       <option value="">Alle tags</option>
       ${allTags.map(t => `<option value="${t}" ${_advFilter.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
     </select>
   </div>`: ''}
-  <div class="field"><label style="text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px"><input type="checkbox" id="afLowStock" ${_advFilter.lowStock ? 'checked' : ''} style="width:auto"> Alleen lage voorraad</label></div>
-  <div class="field"><label style="text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px"><input type="checkbox" id="afNoLoc" ${_advFilter.noLoc ? 'checked' : ''} style="width:auto"> Zonder locatie</label></div>
+  <div class="field"><label class="u-tt-none u-ls-0 u-fs-12px u-cur-pointer u-ai-center u-gap-6px" style="display:flex"><input class="u-w-auto" type="checkbox" id="afLowStock" ${_advFilter.lowStock ? 'checked' : ''}> Alleen lage voorraad</label></div>
+  <div class="field"><label class="u-tt-none u-ls-0 u-fs-12px u-cur-pointer u-ai-center u-gap-6px" style="display:flex"><input class="u-w-auto" type="checkbox" id="afNoLoc" ${_advFilter.noLoc ? 'checked' : ''}> Zonder locatie</label></div>
 </div>
-<div class="mftr" style="gap:8px">
+<div class="u-gap-8px mftr">
   <button class="btn sec" onclick="clearAdvSearch();this.closest('.overlay').remove()">Wissen</button>
   <button class="btn sec" onclick="this.closest('.overlay').remove()">Annuleer</button>
   <button class="btn" onclick="applyAdvSearch()">Zoeken</button>
@@ -6624,7 +6745,7 @@ function openTracking() {
 function renderTrackingBadge(order) {
   if (!order.tracking) return '';
   const url = order.tracking.startsWith('http') ? order.tracking : `https://www.postnl.nl/tracktrace/?B=${order.tracking}`;
-  return `<a href="${esc(url)}" target="_blank" onclick="event.stopPropagation()" style="font-size:11px;color:var(--acc2);text-decoration:none;white-space:nowrap">📦 Track</a>`;
+  return `<a class="u-fs-11px u-c-acc2 u-td-none u-ws-nowrap" href="${esc(url)}" target="_blank" onclick="event.stopPropagation()">📦 Track</a>`;
 }
 
 // ── TOAST ─────────────────────────────────────────────────────
@@ -6820,13 +6941,13 @@ function renderChangelog() {
   el.innerHTML = CHANGELOG.map((v, idx) => {
     const isOld = v.ver.includes('1.x');
     return `<div style="margin-bottom:18px${idx > 0 ? ';padding-top:14px;border-top:1px solid var(--border)' : ''}">
-  <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">
+  <div class="u-ai-baseline u-gap-10px u-mb-6px" style="display:flex">
     <span style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;color:${idx === 0 ? 'var(--acc)' : 'var(--acc2)'}">${esc(v.ver)}</span>
-    <span style="font-size:11px;color:var(--text2)">${esc(v.date)}</span>
-    ${idx === 0 ? '<span style="background:var(--acc);color:#000;border-radius:8px;font-size:10px;font-weight:700;padding:1px 7px">huidig</span>' : ''}
+    <span class="u-fs-11px u-c-text2">${esc(v.date)}</span>
+    ${idx === 0 ? '<span class="u-bg-acc u-c-000 u-br-8px u-fs-11px u-fw-700 u-p-1px-7px">huidig</span>' : ''}
   </div>
-  <div style="display:flex;flex-direction:column;gap:3px">
-    ${v.items.map(i => `<div style="font-size:12px;color:var(--text);padding:2px 0 2px 4px;border-left:2px solid var(--border)">${esc(i)}</div>`).join('')}
+  <div class="u-fd-column u-gap-3px" style="display:flex">
+    ${v.items.map(i => `<div class="u-fs-12px u-c-text u-p-2px-0-2px-4px u-bdl-2px-solid-border">${esc(i)}</div>`).join('')}
   </div>
 </div>`;
   }).join('');
@@ -6866,16 +6987,16 @@ async function downloadBackup() {
   // Build modal with current + server backups
   const modal = document.createElement('div');
   modal.className = 'overlay open';
-  modal.innerHTML = `<div class="modal" style="width:400px">
+  modal.innerHTML = `<div class="u-w-400px modal">
 <div class="mhdr"><h3>💾 Backup</h3><button class="xcls" onclick="this.closest('.overlay').remove()">✕</button></div>
-<div class="mbdy" style="padding:0">
+<div class="u-p-0 mbdy">
   <!-- Actuele backup -->
-  <div style="padding:10px 16px;border-bottom:1px solid var(--border)">
-    <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Actuele data</div>
-    <button class="btn" onclick="doDownloadNow();this.closest('.overlay').remove()" style="width:100%;font-size:12px">↓ Download huidige backup</button>
+  <div class="u-p-10px-16px u-bdb-1px-solid-border">
+    <div class="u-fs-11px u-c-text3 u-mb-6px">Actuele data</div>
+    <button class="u-w-100pct u-fs-12px btn" onclick="doDownloadNow();this.closest('.overlay').remove()">↓ Download huidige backup</button>
   </div>
   <!-- Server backups -->
-  <div id="backupList" style="padding:8px 16px;font-size:12px;color:var(--text3)"><i class="spin">⟳</i> Laden…</div>
+  <div class="u-p-8px-16px u-fs-12px u-c-text3" id="backupList"><i class="spin">⟳</i> Laden…</div>
 </div>
   </div>`;
   document.body.appendChild(modal);
@@ -6886,18 +7007,18 @@ async function downloadBackup() {
     const el = document.getElementById('backupList');
     if (!el) return;
     if (!backups.length) {
-      el.innerHTML = '<div style="color:var(--text3);font-size:12px">Nog geen automatische backups.<br><span style="font-size:11px">Dagelijks om middernacht aangemaakt.</span></div>';
+      el.innerHTML = '<div class="u-c-text3 u-fs-12px">Nog geen automatische backups.<br><span class="u-fs-11px">Dagelijks om middernacht aangemaakt.</span></div>';
       return;
     }
-    el.innerHTML = `<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Automatische backups (laatste 7)</div>` +
-      backups.map(b => `<div style="display:flex;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);gap:10px">
-    <span style="font-family:'JetBrains Mono',monospace;font-size:12px;flex:1">${esc(b.date)}</span>
-    <span style="font-size:11px;color:var(--text3)">${formatSize(b.size)}</span>
-    <a href="/api/backups/${esc(b.name)}" download style="font-size:12px;color:var(--acc2);text-decoration:none;font-weight:600">↓</a>
+    el.innerHTML = `<div class="u-fs-11px u-c-text3 u-mb-8px">Automatische backups (laatste 7)</div>` +
+      backups.map(b => `<div class="u-ai-center u-p-7px-0 u-bdb-1px-solid-border u-gap-10px" style="display:flex">
+    <span class="u-ff-mono u-fs-12px u-fx-1">${esc(b.date)}</span>
+    <span class="u-fs-11px u-c-text3">${formatSize(b.size)}</span>
+    <a class="u-fs-12px u-c-acc2 u-td-none u-fw-600" href="/api/backups/${esc(b.name)}" download>↓</a>
   </div>`).join('');
   } catch (e) {
     const el = document.getElementById('backupList');
-    if (el) el.innerHTML = '<div style="color:var(--text3);font-size:12px">Geen backups gevonden.</div>';
+    if (el) el.innerHTML = '<div class="u-c-text3 u-fs-12px">Geen backups gevonden.</div>';
   }
 }
 
@@ -6955,8 +7076,8 @@ function renderRecent() {
   if (!el) return;
   if (!recent.length) { el.style.display = 'none'; return; }
   el.style.display = '';
-  el.innerHTML = '<span style="font-size:10px;color:var(--text3);margin-right:6px;flex-shrink:0">Recent:</span>' +
-    recent.map(p => `<button onclick="selPart(${p.id})" style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;color:var(--text2);font-size:11px;padding:2px 8px;cursor:pointer;white-space:nowrap;transition:all .15s" onmouseover="this.style.borderColor='var(--acc);this.style.color='var(--acc)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text2)'">${esc(p.name)}</button>`).join('');
+  el.innerHTML = '<span class="u-fs-11px u-c-text3 u-mr-6px u-fsh-0">Recent:</span>' +
+    recent.map(p => `<button class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-c-text2 u-fs-11px u-p-2px-8px u-cur-pointer u-ws-nowrap u-transition-all-_15s" onclick="selPart(${p.id})" onmouseover="this.style.borderColor='var(--acc);this.style.color='var(--acc)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text2)'">${esc(p.name)}</button>`).join('');
 }
 
 // ── SNELTOETSEN ───────────────────────────────────────────────
@@ -6985,6 +7106,11 @@ document.getElementById('srch').addEventListener('keydown', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && document.getElementById('pOvl').classList.contains('open')) {
+    const above = [...document.querySelectorAll('.overlay.open')].some(o => o.id !== 'pOvl');
+    const tags = document.getElementById('tagSuggest');
+    if (!above && !(tags && tags.style.display !== 'none')) { e.preventDefault(); closePartSafe(); return; }
+  }
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   if (e.ctrlKey || e.metaKey || e.altKey) {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z') && _undo) { e.preventDefault(); doUndo(); }
@@ -7129,10 +7255,10 @@ function openScannerQuick() {
   const div = document.createElement('div');
   div.id = 'scannerQuick';
   div.style.cssText = 'position:fixed;top:64px;right:16px;z-index:600;background:var(--surf);border:2px solid var(--acc);border-radius:var(--r);padding:10px 12px;box-shadow:0 4px 20px rgba(0,0,0,.4);display:flex;gap:8px;align-items:center;animation:su .15s ease';
-  div.innerHTML = `<span style="font-size:16px">🔍</span>
-<input id="scannerQuickInp" type="text" placeholder="Scan of typ code… (Enter)" autocomplete="off"
-  style="background:transparent;border:none;outline:none;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:14px;width:220px">
-<button onclick="closeScannerQuick()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:0 2px">✕</button>`;
+  div.innerHTML = `<span class="u-fs-16px">🔍</span>
+<input class="u-bd-none u-outline-none u-c-text u-ff-mono u-fs-14px u-w-220px" id="scannerQuickInp" type="text" placeholder="Scan of typ code… (Enter)" autocomplete="off"
+  style="background:transparent">
+<button class="u-bg-none u-bd-none u-c-text3 u-cur-pointer u-fs-16px u-p-0-2px" onclick="closeScannerQuick()">✕</button>`;
   document.body.appendChild(div);
   _scannerQuickEl = div;
   const inp = div.querySelector('input');
@@ -7165,7 +7291,7 @@ function openReorderModal() {
   modal.className = 'overlay open';
   modal.id = 'reorderOvl';
   if (!low.length) {
-    modal.innerHTML = `<div class="modal" style="width:440px"><div class="mhdr"><h3>📬 Herbestelvoorstel</h3><button class="xcls" onclick="closeReorderModal()">✕</button></div><div class="mbdy"><div class="empty"><div class="big">✅</div><p>Alles op voorraad!</p></div></div></div>`;
+    modal.innerHTML = `<div class="u-w-440px modal"><div class="mhdr"><h3>📬 Herbestelvoorstel</h3><button class="xcls" onclick="closeReorderModal()">✕</button></div><div class="mbdy"><div class="empty"><div class="big">✅</div><p>Alles op voorraad!</p></div></div></div>`;
     document.body.appendChild(modal); return;
   }
   const bySuppId = {};
@@ -7201,21 +7327,21 @@ function openReorderModal() {
   }
   const suppSections = Object.values(bySuppId).map(({ supp, items }) => {
     const total = items.reduce((s, { p, se }) => s + (se.price || 0) * (p.minStock - (p.stock || 0)), 0);
-    return `<div style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border)">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+    return `<div class="u-mb-14px u-pb-14px u-bdb-1px-solid-border">
+  <div class="u-ai-center u-gap-8px u-mb-8px" style="display:flex">
     ${supp ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(supp.color || '#888')}"></span>` : ''}
-    <b style="color:var(--text)">${supp ? esc(supp.name) : 'Geen leverancier'}</b>
-    ${supp?.url ? `<a href="${esc(supp.url)}" target="_blank" style="font-size:11px;color:var(--acc2)">↗</a>` : ''}
-    ${total > 0 ? `<span style="margin-left:auto;color:var(--green);font-size:12px;font-family:'JetBrains Mono',monospace">€${total.toFixed(2)}</span>` : ''}
+    <b class="u-c-text">${supp ? esc(supp.name) : 'Geen leverancier'}</b>
+    ${supp?.url ? `<a class="u-fs-11px u-c-acc2" href="${esc(supp.url)}" target="_blank">↗</a>` : ''}
+    ${total > 0 ? `<span class="u-ml-auto u-c-green u-fs-12px u-ff-mono">€${total.toFixed(2)}</span>` : ''}
   </div>
   ${items.map(({ p, se }) => {
       const need = p.minStock - (p.stock || 0);
-      return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12px;border-bottom:1px solid var(--border)">
-      <span style="flex:1;color:var(--text);font-weight:500">${esc(p.name)}</span>
-      ${se.sku ? `<span style="color:var(--text3);font-family:'JetBrains Mono',monospace;font-size:11px">${esc(se.sku)}</span>` : ''}
-      <span style="color:var(--acc);font-family:'JetBrains Mono',monospace;font-weight:700">×${need}</span>
-      ${se.price ? `<span style="color:var(--text2);font-size:11px">€${(se.price * need).toFixed(2)}</span>` : ''}
-      ${se.link || p.link ? `<a href="${esc(se.link || p.link)}" target="_blank" style="font-size:11px;color:var(--acc2);text-decoration:none">🔗</a>` : ''}
+      return `<div class="u-ai-center u-gap-8px u-p-5px-0 u-fs-12px u-bdb-1px-solid-border" style="display:flex">
+      <span class="u-fx-1 u-c-text u-fw-500">${esc(p.name)}</span>
+      ${se.sku ? `<span class="u-c-text3 u-ff-mono u-fs-11px">${esc(se.sku)}</span>` : ''}
+      <span class="u-c-acc-text u-ff-mono u-fw-700">×${need}</span>
+      ${se.price ? `<span class="u-c-text2 u-fs-11px">€${(se.price * need).toFixed(2)}</span>` : ''}
+      ${se.link || p.link ? `<a class="u-fs-11px u-c-acc2 u-td-none" href="${esc(se.link || p.link)}" target="_blank">🔗</a>` : ''}
     </div>`;
     }).join('')}
 </div>`;
@@ -7224,18 +7350,18 @@ function openReorderModal() {
     const prices = (p.suppliers || []).map(x => x.price).filter(Boolean);
     return s + (prices.length ? Math.min(...prices) : 0) * (p.minStock - (p.stock || 0));
   }, 0);
-  modal.innerHTML = `<div class="modal" style="width:600px;max-height:88vh">
+  modal.innerHTML = `<div class="u-w-600px u-maxh-88vh modal">
 <div class="mhdr">
   <h3>📬 Herbestelvoorstel — ${low.length} onderdelen</h3>
-  <div style="display:flex;gap:6px;align-items:center">
-    ${grandTotal > 0 ? `<span style="font-size:12px;color:var(--green);font-family:'JetBrains Mono',monospace">Totaal: €${grandTotal.toFixed(2)}</span>` : ''}
-    <button class="btn sec" onclick="copyReorderText()" style="font-size:11px;padding:4px 10px">📋 Kopieer tekst</button>
+  <div class="u-gap-6px u-ai-center" style="display:flex">
+    ${grandTotal > 0 ? `<span class="u-fs-12px u-c-green u-ff-mono">Totaal: €${grandTotal.toFixed(2)}</span>` : ''}
+    <button class="u-fs-11px u-p-4px-10px btn sec" onclick="copyReorderText()">📋 Kopieer tekst</button>
     <button class="xcls" onclick="closeReorderModal()">✕</button>
   </div>
 </div>
-<div class="mbdy" style="padding:16px;overflow-y:auto;max-height:calc(88vh - 60px)">
+<div class="u-p-16px u-overflow-y-auto u-maxh-calc-88vh-60px mbdy">
   ${suppSections}
-  <textarea id="reorderText" style="width:100%;height:0;opacity:0;position:absolute;pointer-events:none">${esc(buildText())}</textarea>
+  <textarea class="u-w-100pct u-h-0 u-opacity-0 u-pos-absolute u-pointer-events-none" id="reorderText">${esc(buildText())}</textarea>
 </div>
   </div>`;
   document.body.appendChild(modal);
@@ -7280,3 +7406,144 @@ if ('serviceWorker' in navigator) {
     regs.forEach(r => r.unregister());
   });
 }
+
+// ── ICONEN ────────────────────────────────────────────────────
+// Eén set lijniconen (inline SVG, werkt offline) i.p.v. emoji in de vaste knoppen en kopjes. De teksten in de code
+// en in het woordenboek blijven ongewijzigd: na het vertalen wordt de emoji vooraan vervangen. Categorie-iconen
+// en namen van onderdelen zijn gebruikersdata en blijven zoals ze zijn.
+(function () {
+  const rect = (x, y, w, h, r = 2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`;
+  const circ = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+  const path = d => `<path d="${d}"/>`;
+  const I = {
+    chart: path('M4 20V11M10 20V4M16 20v-7M22 20H2'),
+    list: rect(5, 4, 14, 17) + path('M9 4V3h6v1M9 10h6M9 14h6M9 18h3'),
+    box: path('M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8'),
+    search: circ(11, 11, 6) + path('m20 20-4.5-4.5'),
+    ai: path('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16v5M16.5 18.5h5'),
+    image: rect(3, 4, 18, 16) + circ(8.5, 9.5, 1.5) + path('m21 16-5-5-9 9'),
+    camera: path('M3 8h4l2-3h6l2 3h4v11H3z') + circ(12, 13, 3.5),
+    gear: path('M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1') + circ(15, 6, 2) + circ(9, 12, 2) + circ(17, 18, 2),
+    tag: path('M3 12V4h8l10 10-8 8z') + circ(7.5, 8.5, 1),
+    printer: path('M6 9V3h12v6M6 18H3v-8h18v8h-3') + rect(6, 14, 12, 7, 1),
+    pin: path('M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.800 12 21 12 21z') + circ(12, 9.5, 2.5),
+    pencil: path('M4 20h4L19 9l-4-4L4 16zM13 7l4 4'),
+    play: path('M7 4l13 8-13 8z'),
+    stop: rect(5, 5, 14, 14),
+    bell: path('M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4'),
+    sun: circ(12, 12, 4) + path('M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M19 5l-1.500 1.500M6.500 17.500 5 19'),
+    moon: path('M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'),
+    menu: path('M4 6h16M4 12h16M4 18h16'),
+    more: circ(5, 12, 1) + circ(12, 12, 1) + circ(19, 12, 1),
+    hash: path('M5 9h15M4 15h15M10 3 8 21M16 3l-2 18'),
+    layers: path('M12 3 2 8l10 5 10-5zM2 13l10 5 10-5'),
+    globe: circ(12, 12, 9) + path('M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'),
+    clip: path('M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.300 3.300 0 0 1 4.700 4.700l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400L14 7.500'),
+    calendar: rect(3, 5, 18, 16) + path('M3 10h18M8 3v4M16 3v4'),
+    upload: path('M12 16V4M7 9l5-5 5 5M4 20h16'),
+    download: path('M12 4v12M7 11l5 5 5-5M4 20h16'),
+    history: path('M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l3.500 2'),
+    store: path('M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6'),
+    file: path('M6 3h8l5 5v13H6zM14 3v5h5'),
+    warn: path('M12 3 2 20h20zM12 10v4M12 17v.010'),
+    cabinet: rect(5, 3, 14, 18) + path('M5 9h14M5 15h14M11 6h2M11 12h2M11 18h2'),
+    help: circ(12, 12, 9) + path('M9.500 9a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .900-1 1.700M12 17v.010'),
+    save: path('M5 3h11l3 3v15H5zM8 3v5h8M8 21v-7h8v7'),
+    ruler: path('M3 17 17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2'),
+    phone: rect(7, 2, 10, 20) + path('M11 18h2'),
+    trash: path('M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6'),
+    refresh: path('M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5'),
+    link: path('M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1-1'),
+    check: path('M4 12l5 5L20 6'),
+    wrench: path('M14.500 5.500a4.500 4.500 0 0 0-5.800 5.800L3 17l4 4 5.700-5.700a4.500 4.500 0 0 0 5.800-5.800l-3 3-4-4z'),
+    trend: path('M3 17l6-6 4 4 8-8M15 7h6v6'),
+    mail: rect(3, 5, 18, 14) + path('m3 7 9 6 9-6'),
+    pulse: path('M3 12h4l3-8 4 16 3-8h4'),
+    clock: circ(12, 12, 9) + path('M12 7v5l3.500 2'),
+    bookmark: path('M6 3h12v18l-6-4-6 4z'),
+    close: path('M6 6l12 12M18 6 6 18'),
+    plus: path('M12 5v14M5 12h14'),
+    keyboard: rect(2, 6, 20, 12) + path('M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10'),
+    empty: circ(12, 12, 8) + path('M5 19 19 5'),
+    note: path('M5 4h14v11l-5 5H5zM19 15h-5v5M8 9h8M8 13h4'),
+    qr: rect(3, 3, 7, 7, 1) + rect(14, 3, 7, 7, 1) + rect(3, 14, 7, 7, 1) + path('M14 14h3v3M21 14v.010M14 21h.010M18 18h3v3h-3'),
+    home: path('M3 11 12 3l9 8M5 9.500V21h14V9.500M10 21v-6h4v6'),
+    disk: rect(3, 5, 18, 14) + path('M3 13h18M7 16h.010M11 16h.010'),
+    tap: path('M9 11V5a1.5 1.5 0 0 1 3 0v5l5.500 1.500c1 .3 1.500 1 1.300 2L18 20H10l-4-6c-.6-1 .6-2 1.5-1z'),
+    checkbox: rect(4, 4, 16, 16) + path('m8 12 3 3 5-6'),
+    sparkle: path('M12 4v16M4 12h16M7 7l10 10M17 7 7 17'),
+    bulb: path('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 11v1h7v-1A6 6 0 0 0 12 3z'),
+  };
+  const MAP = {};
+  Object.entries({
+    chart: '📊', list: '📋', box: '📦', search: '🔍⌕🔎', ai: '🤖', image: '🖼', camera: '📷', gear: '⚙', tag: '🏷', printer: '🖨',
+    pin: '📍', pencil: '✏✎', play: '▶', stop: '■', bell: '🔔', sun: '☀', moon: '🌙', menu: '☰', more: '⋯', hash: '🔢', layers: '🗂',
+    globe: '🌐', clip: '📎', calendar: '📅', upload: '📤⬆', download: '⬇📥', history: '📜↩', store: '🏪', file: '📄', warn: '⚠',
+    cabinet: '🗄', help: '❓', save: '💾', ruler: '📐', phone: '📱', trash: '🗑', refresh: '🔄↻', link: '🔗', check: '✅', wrench: '🛠',
+    trend: '📈', disk: '💽', mail: '📬✉', pulse: '🩺', clock: '⏰', bookmark: '📌', close: '✕', plus: '＋➕', keyboard: '⌨', empty: '∅',
+    note: '📝', qr: '▦', bulb: '💡', home: '🏠🏡', tap: '👆', checkbox: '☑', sparkle: '🆕',
+  }).forEach(([name, chars]) => [...chars].forEach(c => MAP[c] = name));
+  const RE = new RegExp('^\\s*(' + Object.keys(MAP).join('|') + ')\\uFE0F?\\s*', 'u');
+  // Alleen in vaste UI; nooit in keuzelijsten, invoer of plekken met namen/categorieën van de gebruiker
+  const IN = 'button, .btn, h3, .ic, .ico, .si, .alert-ic, .dtab, .dash-tab, .dash-section-hdr, .pe-section-title, .dchip, .empty .big, .card-img-ph, .ph, .diph, .kc-icon, .imgph, .row-ic, .adm-h, .adm-tab, #toast, #helpOvl div, #pane-docs, [data-icons]';
+  const OUT = 'option, select, textarea, svg, [contenteditable], [data-i18n="off"], #sidebar, #recentBar, .card-name';
+
+  function swap(node) {
+    const p = node.parentElement, m = RE.exec(node.nodeValue);
+    if (!p || !m || !p.closest(IN) || p.closest(OUT)) return;
+    if (p.closest('.dchip') && m[1] !== '📍') return;   // categorie-chip houdt zijn eigen icoon
+    const rest = node.nodeValue.slice(m[0].length);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'i' + (rest.trim() || node.nextSibling ? ' i-lead' : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.innerHTML = I[MAP[m[1]]];
+    p.insertBefore(svg, node);
+    node.nodeValue = rest;
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return swap(root);
+    if (root.nodeType !== 1 || root.closest('svg')) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) list.push(w.currentNode);
+    list.forEach(swap);
+  }
+  new MutationObserver(muts => muts.forEach(m => {
+    if (m.type === 'characterData') swap(m.target); else m.addedNodes.forEach(walk);
+  })).observe(document.body, { childList: true, subtree: true, characterData: true });
+  walk(document.body);
+})();
+
+// ── TERUGKNOP VAN DE TELEFOON SLUIT EERST HET OPEN VENSTER ────
+(function () {
+  let pushed = false, skipPop = false;
+  const openLayers = () => [...document.querySelectorAll('.overlay.open')]
+    .sort((a, b) => (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0));
+  const menuOpen = () => document.getElementById('moreSheet').style.display === 'block';
+  const anyOpen = () => menuOpen() || openLayers().length > 0
+    || (window.innerWidth <= 640 && document.body.classList.contains('detail-open'));
+
+  function closeTop() {
+    if (menuOpen()) return closeMoreMenu();
+    const top = openLayers().pop();
+    if (!top) return closeDet();
+    if (top.classList.contains('ask-ovl')) return top.querySelector('.xcls-ask').click();
+    if (top.id === 'pOvl') return closePartSafe();   // vraagt eerst bij niet-opgeslagen wijzigingen
+    const x = [...top.querySelectorAll('.xcls')].filter(el => el.offsetParent).pop();
+    if (x) x.click(); else top.classList.remove('open');
+  }
+  function sync() {
+    if (skipPop) return;   // eerst de lopende history.back() afwachten
+    if (anyOpen() && !pushed) { history.pushState({ hbLayer: true }, ''); pushed = true; }
+    else if (!anyOpen() && pushed) { pushed = false; skipPop = true; history.back(); }
+  }
+  window.addEventListener('popstate', () => {
+    if (skipPop) { skipPop = false; sync(); return; }
+    if (!pushed) return;
+    pushed = false;
+    closeTop();
+    sync();   // nog iets open (venster op venster): opnieuw vastleggen
+  });
+  new MutationObserver(sync).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+})();

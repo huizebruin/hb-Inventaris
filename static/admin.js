@@ -13,14 +13,14 @@
   const badge = (sev, txt) => `<span class="adm-badge ${sev}">${E(txt || SEV[sev] || sev)}</span>`;
   const T = m => (typeof toast === 'function' ? toast(m) : console.log(m));
   const busy = () => { $('admBody').innerHTML = '<div class="adm-note"><i class="spin">⟳</i> Laden…</div>'; };
-  const err = e => { $('admBody').innerHTML = `<div class="adm-note" style="color:var(--red)">⚠ ${E(e.message || e)}</div>`; };
+  const err = e => { $('admBody').innerHTML = `<div class="u-c-red adm-note">⚠ ${E(e.message || e)}</div>`; };
 
   window.openAdmin = function (t) {
     if (!$('adminOvl')) {
       const o = document.createElement('div');
       o.className = 'overlay'; o.id = 'adminOvl'; o.setAttribute('data-i18n-loose', '');
       o.innerHTML = `<div class="modal" role="dialog" aria-label="Beheer en gezondheid"><div class="mhdr"><h3>🩺 Beheer &amp; gezondheid</h3>
-        <div style="display:flex;gap:8px;align-items:center"><span id="admStatus"></span><button class="xcls" data-act="close" aria-label="Sluiten">✕</button></div></div>
+        <div class="u-gap-8px u-ai-center" style="display:flex"><span id="admStatus"></span><button class="xcls" data-act="close" aria-label="Sluiten">✕</button></div></div>
         <div class="adm-tabs" role="tablist">${TABS.map(([k, l]) => `<button class="adm-tab" role="tab" data-act="tab" data-arg="${k}">${l}</button>`).join('')}</div>
         <div class="adm-body" id="admBody"></div></div>`;
       o.addEventListener('click', onClick);
@@ -63,12 +63,12 @@
         <div class="acts"><button class="btn sec sm" data-act="tab" data-arg="${i.code.startsWith('backup') ? 'bk' : i.code === 'storage' ? 'ov' : 'health'}">Bekijken</button></div></div>`).join('');
     } else html += '<div class="adm-ok">✓ Alles in orde</div>';
     html += '<div class="adm-h">💽 Opslag</div>' + st.disks.map(dk =>
-      `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>Schijf (${dk.paths.join(', ')})</span><span>${SZ(dk.used)} van ${SZ(dk.total)} · ${SZ(dk.free)} vrij · ${dk.percent}%</span></div>
+      `<div class="u-mb-8px"><div class="u-jc-space-between u-fs-12px" style="display:flex"><span>Schijf (${dk.paths.join(', ')})</span><span>${SZ(dk.used)} van ${SZ(dk.total)} · ${SZ(dk.free)} vrij · ${dk.percent}%</span></div>
       <div class="adm-bar ${dk.level}"><i style="width:${Math.min(100, dk.percent)}%"></i></div></div>`).join('') +
       `<div class="adm-note">Waarschuwing vanaf ${st.thresholds.warn_pct}% gebruikt of minder dan ${st.thresholds.warn_free_mb} MB vrij (HB_DISK_WARN_PCT / HB_DISK_WARN_FREE_MB). Back-ups: ${SZ(st.backup_size)} in ${st.backup_files} bestanden · logboek ${SZ(st.log_size)}.</div>`;
-    html += `<div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">${lv ? `<a class="btn sec sm" href="/api/backups/${E(lv.name)}" download>↓ Download nieuwste backup</a>` : ''}
+    html += `<div class="u-gap-8px u-fwr-wrap acts" style="display:flex">${lv ? `<a class="btn sec sm" href="/api/backups/${E(lv.name)}" download>↓ Download nieuwste backup</a>` : ''}
       <button class="btn sm" data-act="mkbackup">💾 Nu backup maken</button>${s.mail_configured ? `<button class="btn sec sm" data-act="mailtest">✉ Testmail</button><button class="btn sec sm" data-act="maildigest">✉ Overzicht nu mailen</button>` : ''}<button class="btn sec sm" data-act="tab" data-arg="ov">↻ Vernieuwen</button></div>
-      <div class="adm-note" style="margin-top:14px">Python ${E(s.python)} · Flask ${E(s.flask)} · SQLite ${E(s.sqlite)} · Pillow ${s.pillow ? 'ja' : 'nee'} · openpyxl ${s.openpyxl ? 'ja' : 'nee'} · AI ${s.gemini_configured ? 'aan' : 'uit'} · Telegram ${s.telegram_configured ? 'aan' : 'uit'} · e-mail ${s.mail_configured ? 'aan (overzicht ' + E(s.mail_digest_time || 'uit') + ')' : 'uit'} · beheer-token ${s.admin_token_required ? 'vereist' : 'niet ingesteld'} · login ${s.auth_enabled ? 'aan' : 'uit (alleen LAN!)'}</div>`;
+      <div class="u-mt-14px adm-note">Python ${E(s.python)} · Flask ${E(s.flask)} · SQLite ${E(s.sqlite)} · Pillow ${s.pillow ? 'ja' : 'nee'} · openpyxl ${s.openpyxl ? 'ja' : 'nee'} · AI ${s.gemini_configured ? 'aan' : 'uit'} · Telegram ${s.telegram_configured ? 'aan' : 'uit'} · e-mail ${s.mail_configured ? 'aan (overzicht ' + E(s.mail_digest_time || 'uit') + ')' : 'uit'} · beheer-token ${s.admin_token_required ? 'vereist' : 'niet ingesteld'} · login ${s.auth_enabled ? 'aan' : 'uit (alleen LAN!)'}</div>`;
     $('admBody').innerHTML = html;
   }
 
@@ -80,9 +80,9 @@
     $('admStatus').innerHTML = badge(h.status, SEV[h.status]);
     const db = h.database;
     let html = `<div class="adm-h">Database ${badge(db.integrity === 'ok' ? 'ok' : 'error', db.integrity === 'ok' ? 'integriteit OK' : 'beschadigd')} <span class="adm-badge">schema ${db.schema_version}/${db.schema_latest}</span>
-      <button class="btn sec sm" data-act="tab" data-arg="health" style="margin-left:auto">↻ Opnieuw controleren</button></div>
-      <table class="adm-tbl"><tr>${Object.entries(db.tables).map(([n, t]) => `<th>${n}</th>`).join('')}</tr><tr>${Object.entries(db.tables).map(([n, t]) => `<td>${t.exists ? t.rows : '<span style="color:var(--red)">ontbreekt</span>'}</td>`).join('')}</tr></table>
-      <div class="adm-note">Mappen: ${Object.entries(h.folders).map(([k, f]) => `${k} ${f.writable ? '✓' : '<b style="color:var(--red)">✗</b>'}`).join(' · ')}</div>
+      <button class="u-ml-auto btn sec sm" data-act="tab" data-arg="health">↻ Opnieuw controleren</button></div>
+      <table class="adm-tbl"><tr>${Object.entries(db.tables).map(([n, t]) => `<th>${n}</th>`).join('')}</tr><tr>${Object.entries(db.tables).map(([n, t]) => `<td>${t.exists ? t.rows : '<span class="u-c-red">ontbreekt</span>'}</td>`).join('')}</tr></table>
+      <div class="adm-note">Mappen: ${Object.entries(h.folders).map(([k, f]) => `${k} ${f.writable ? '✓' : '<b class="u-c-red">✗</b>'}`).join(' · ')}</div>
       <div class="adm-h">Bevindingen (${h.summary.total})</div>`;
     if (!h.issues.length) html += '<div class="adm-ok">✓ Geen problemen gevonden</div>';
     html += h.issues.map((i, n) => {
@@ -106,7 +106,7 @@
     const pre = await api('/api/admin/repair', 'POST', { action });
     if (!pre.affected.length) { T('Niets te herstellen'); return go('health'); }
     const ids = pre.affected.slice(0, 20).map(a => typeof a === 'object' ? `${a.removed} → ${a.merged_into}` : a).join(', ') + (pre.affected.length > 20 ? ` … (+${pre.affected.length - 20})` : '');
-    if (!confirm(`${pre.label}\n\nBetrokken: ${pre.affected.length}\n${ids}\n\nEr wordt eerst automatisch een backup gemaakt. Doorgaan?`)) return;
+    if (!await ask(`${pre.label}\n\nBetrokken: ${pre.affected.length}\n${ids}\n\nEr wordt eerst automatisch een backup gemaakt. Doorgaan?`)) return;
     const r = await api('/api/admin/repair', 'POST', { action, confirm: true });
     T(`✓ ${r.changes} item(s) hersteld — backup ${r.safety_backup}`);
     if (typeof loadAll === 'function') { await loadAll(); renderTable(); renderSidebar(); }
@@ -120,15 +120,15 @@
     const del = new Set(ret.delete.map(d => d.name)), keep = Object.fromEntries(ret.keep.map(k => [k.name, k.reason]));
     let html = `<div class="adm-grid">
       <div class="adm-card ${st.current ? 'ok' : 'warning'}"><div class="l">Status</div><div class="v">${st.current ? 'Actueel' : 'Niet actueel'}</div><div class="s">${st.age_hours == null ? 'geen geldige backup' : st.age_hours + ' uur oud (grens ' + st.stale_after_hours + ')'}</div></div>
-      <div class="adm-card"><div class="l">Volgende</div><div class="v" style="font-size:14px">${fdt(st.next_scheduled)}</div><div class="s">dagelijks, planner ${st.scheduler_running ? 'actief' : 'niet actief'}</div></div>
+      <div class="adm-card"><div class="l">Volgende</div><div class="u-fs-14px v">${fdt(st.next_scheduled)}</div><div class="s">dagelijks, planner ${st.scheduler_running ? 'actief' : 'niet actief'}</div></div>
       <div class="adm-card"><div class="l">Aantal</div><div class="v">${st.count}</div><div class="s">${st.valid_count} geldig · ${st.invalid_count} ongeldig · ${SZ(st.total_size)}</div></div>
       <div class="adm-card"><div class="l">Retentie</div><div class="v">${ret.policy.retention_days} dagen</div><div class="s">minstens ${ret.policy.keep_min} geldige blijven staan</div></div></div>
-      ${st.last_error ? `<div class="adm-note" style="color:var(--red)">Laatste fout (${fdt(st.last_error_at)}): ${E(st.last_error)}</div>` : ''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn sm" data-act="mkbackup">💾 Nu backup maken</button></div>
+      ${st.last_error ? `<div class="u-c-red adm-note">Laatste fout (${fdt(st.last_error_at)}): ${E(st.last_error)}</div>` : ''}
+      <div class="u-gap-8px u-fwr-wrap u-mb-8px" style="display:flex"><button class="btn sm" data-act="mkbackup">💾 Nu backup maken</button></div>
       <div class="adm-h">Beschikbare back-ups</div>`;
     if (!list.length) html += '<div class="adm-note">Nog geen back-ups.</div>';
-    html += list.map(b => `<div class="adm-row"><div class="grow"><div class="mono">${E(b.name)}</div><div style="color:var(--text3)">${fdt(b.ts)} · ${E(b.tag)} · ${SZ(b.size)}${b.counts && b.counts.parts != null ? ' · ' + b.counts.parts + ' onderdelen' : ''}</div>
-      ${b.errors.length ? `<div style="color:var(--red)">${E(b.errors.join('; '))}</div>` : ''}</div>
+    html += list.map(b => `<div class="adm-row"><div class="grow"><div class="mono">${E(b.name)}</div><div class="u-c-text3">${fdt(b.ts)} · ${E(b.tag)} · ${SZ(b.size)}${b.counts && b.counts.parts != null ? ' · ' + b.counts.parts + ' onderdelen' : ''}</div>
+      ${b.errors.length ? `<div class="u-c-red">${E(b.errors.join('; '))}</div>` : ''}</div>
       ${b.valid ? badge('ok', 'geldig') : badge('error', 'ongeldig')}
       ${del.has(b.name) ? badge('warning', 'wordt opgeruimd') : keep[b.name] ? `<span class="adm-badge" title="${E(keep[b.name])}">bewaard</span>` : ''}
       <a class="btn sec sm" href="/api/backups/${E(b.name)}" download>↓</a>
@@ -138,7 +138,7 @@
     html += `<div class="adm-h">Retentie-rapport</div><div class="adm-note">Backups ouder dan ${ret.policy.retention_days} dagen worden dagelijks opgeruimd, behalve de ${ret.policy.keep_min} nieuwste geldige (de nieuwste geldige wordt nooit verwijderd). Ongeldige backups tellen niet mee als veilige backup.
       ${ret.delete.length ? `<br><b>Nu op te ruimen (${ret.delete.length}, ${SZ(ret.freed)}):</b> ${ret.delete.map(d => E(d.name) + ' (' + d.age_days + ' d)').join(', ')}` : '<br>Op dit moment hoeft er niets te worden opgeruimd.'}</div>
       ${ret.delete.length ? '<button class="btn sec sm" data-act="retention">🧹 Nu opruimen</button>' : ''}
-      <div class="adm-note" style="margin-top:12px"><b>Terugzetten, stap voor stap:</b> 1) kies een geldige backup → bevestig met de bestandsnaam; 2) de app controleert de backup (integriteit, tabellen, schema), 3) maakt een veiligheidsbackup van de huidige data, 4) zet terug en voert migraties uit, 5) controleert tabellen, metadata, aantal onderdelen en integriteit; bij een fout gaat alles automatisch terug. Zie ook docs/ADMIN.md.</div>
+      <div class="u-mt-12px adm-note"><b>Terugzetten, stap voor stap:</b> 1) kies een geldige backup → bevestig met de bestandsnaam; 2) de app controleert de backup (integriteit, tabellen, schema), 3) maakt een veiligheidsbackup van de huidige data, 4) zet terug en voert migraties uit, 5) controleert tabellen, metadata, aantal onderdelen en integriteit; bij een fout gaat alles automatisch terug. Zie ook docs/ADMIN.md.</div>
       <div id="admRestoreOut"></div>`;
     $('admBody').innerHTML = html;
   }
@@ -159,11 +159,11 @@
   // ── Import / export ──────────────────────────────────────────
   async function tIO() {
     $('admBody').innerHTML = `<div class="adm-h">Exporteren</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sec sm" href="/api/export/json" download>JSON (alles)</a><a class="btn sec sm" href="/api/export/json?history=1" download>JSON + geschiedenis</a>
+      <div class="u-gap-8px u-fwr-wrap" style="display:flex"><a class="btn sec sm" href="/api/export/json" download>JSON (alles)</a><a class="btn sec sm" href="/api/export/json?history=1" download>JSON + geschiedenis</a>
       <a class="btn sec sm" href="/api/export/csv" download>CSV (Excel-NL, ;)</a><a class="btn sec sm" href="/api/export/csv?delimiter=comma" download>CSV (komma)</a><a class="btn sec sm" href="/api/export/xlsx" download>Excel (.xlsx)</a></div>
       <div class="adm-note">Alleen bepaalde onderdelen? Vink ze aan in de lijst en gebruik de adres-parameter <code>?ids=1,2,3</code>, bijvoorbeeld <code>/api/export/csv?ids=1,2,3</code>.</div>
       <div class="adm-h">Importeren (met voorbeeld, nog niets wordt opgeslagen)</div>
-      <div class="adm-drop"><input type="file" id="impFile" accept=".csv,.xlsx,.xlsm,.json,.txt"><div style="margin-top:8px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center">
+      <div class="adm-drop"><input type="file" id="impFile" accept=".csv,.xlsx,.xlsm,.json,.txt"><div class="u-mt-8px u-gap-10px u-jc-center u-fwr-wrap u-ai-center" style="display:flex">
       <label>Bij dubbele onderdelen: <select id="impDup"><option value="skip">overslaan</option><option value="update">bijwerken</option><option value="create">toch toevoegen</option></select></label>
       <label id="impModeWrap">JSON-modus: <select id="impMode"><option value="merge">samenvoegen</option><option value="replace">alles vervangen (restore)</option></select></label>
       <button class="btn sm" data-act="impPreview">Voorbeeld tonen</button></div></div><div id="impOut"></div>`;
@@ -175,7 +175,7 @@
     const fd = new FormData(); fd.append('file', f); fd.append('duplicate_mode', $('impDup').value); fd.append('mode', $('impMode').value);
     const r = await fetch('/api/import/preview', { method: 'POST', body: fd });
     const j = await r.json();
-    if (!r.ok) { $('impOut').innerHTML = `<div class="adm-note" style="color:var(--red)">⚠ ${E(j.error)}</div>`; return; }
+    if (!r.ok) { $('impOut').innerHTML = `<div class="u-c-red adm-note">⚠ ${E(j.error)}</div>`; return; }
     imp = j; renderImport(j);
   }
   function renderImport(j) {
@@ -184,26 +184,26 @@
       [['Rijen', c.total], ['Nieuw', c.create, 'ok'], ['Bijwerken', c.update], ['Overgeslagen', c.skip], ['Ongeldig', c.invalid, c.invalid ? 'error' : ''], ['Dubbel in bestand', c.duplicate_in_file, c.duplicate_in_file ? 'warning' : ''], ['Bestaat al', c.duplicate_in_db], ['Verplicht ontbreekt', c.missing_required, c.missing_required ? 'error' : ''], ['Waarschuwingen', c.warnings, c.warnings ? 'warning' : '']]
         .map(([l, v, cls]) => `<div class="adm-card ${cls || ''}"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('') + '</div>';
     if (j.kind === 'table') {
-      h += `<div class="adm-h">Kolommen koppelen</div><div style="overflow-x:auto"><table class="adm-tbl"><tr>${Object.entries(j.fields).map(([f, m]) => `<th>${E(m.label)}${m.required ? ' *' : ''}</th>`).join('')}</tr><tr>${Object.keys(j.fields).map(f =>
+      h += `<div class="adm-h">Kolommen koppelen</div><div class="u-overflow-x-auto"><table class="adm-tbl"><tr>${Object.entries(j.fields).map(([f, m]) => `<th>${E(m.label)}${m.required ? ' *' : ''}</th>`).join('')}</tr><tr>${Object.keys(j.fields).map(f =>
         `<td><select data-map="${f}"><option value="">—</option>${j.headers.map(hd => `<option ${j.mapping[f] === hd ? 'selected' : ''}>${E(hd)}</option>`).join('')}</select></td>`).join('')}</tr></table></div>`;
-      if (j.missing_required.length) h += `<div class="adm-note" style="color:var(--red)">Koppel eerst: ${j.missing_required.join(', ')}</div>`;
+      if (j.missing_required.length) h += `<div class="u-c-red adm-note">Koppel eerst: ${j.missing_required.join(', ')}</div>`;
     } else {
-      h += `<div class="adm-note">Inhoud: ${Object.entries(j.json_info.counts || {}).map(([k, v]) => k + ' ' + v).join(' · ')}.${replace ? ` <b style="color:var(--red)">Alles vervangen:</b> huidige data (${Object.entries(j.replace_summary?.will_replace || {}).map(([k, v]) => k + ' ' + v).join(', ')}) wordt gewist en vervangen.` : ''}${replace && !j.replace_possible ? ' <b style="color:var(--red)">Dit bestand is geen volledige, geldige export — vervangen niet mogelijk.</b>' : ''}</div>`;
+      h += `<div class="adm-note">Inhoud: ${Object.entries(j.json_info.counts || {}).map(([k, v]) => k + ' ' + v).join(' · ')}.${replace ? ` <b class="u-c-red">Alles vervangen:</b> huidige data (${Object.entries(j.replace_summary?.will_replace || {}).map(([k, v]) => k + ' ' + v).join(', ')}) wordt gewist en vervangen.` : ''}${replace && !j.replace_possible ? ' <b class="u-c-red">Dit bestand is geen volledige, geldige export — vervangen niet mogelijk.</b>' : ''}</div>`;
       if (j.json_errors.length) h += `<div class="adm-issue error"><div class="t">Fouten in het bestand</div><div class="adm-items">${j.json_errors.map(e => `<div>${E(e)}</div>`).join('')}</div></div>`;
     }
-    if (j.invalid_rows.length) h += `<div class="adm-h">Ongeldige rijen (${c.invalid})</div><div class="adm-items" style="max-height:140px">${j.invalid_rows.map(r => `<div>rij ${r.row}: ${E(r.name || '(geen naam)')} — ${E(r.errors.join('; '))}</div>`).join('')}</div>`;
-    if (j.duplicates.length) h += `<div class="adm-h">Duplicaten (${j.duplicates.length})</div><div class="adm-items" style="max-height:140px">${j.duplicates.map(d => `<div>rij ${d.row}: ${E(d.name)}${d.IPN ? ' [' + E(d.IPN) + ']' : ''} — ${d.kind === 'in_file' ? 'komt eerder voor in rij ' + d.first_row : 'bestaat al als #' + d.match_id + ' ' + E(d.match_name)}</div>`).join('')}</div>`;
-    if (j.warnings.length) h += `<div class="adm-h">Waarschuwingen</div><div class="adm-items" style="max-height:120px">${j.warnings.map(w => `<div>rij ${w.row}: ${E(w.message)}</div>`).join('')}</div>`;
-    if (j.updates.length) h += `<div class="adm-h">Wijzigingen bij bijwerken (eerste ${j.updates.length})</div><div class="adm-items" style="max-height:140px">${j.updates.map(u => `<div>#${u.id} ${E(u.name)}: ${Object.entries(u.diff).map(([k, v]) => `${k} ${E(JSON.stringify(v[0]))} → ${E(JSON.stringify(v[1]))}`).join(', ') || 'geen verschil'}</div>`).join('')}</div>`;
+    if (j.invalid_rows.length) h += `<div class="adm-h">Ongeldige rijen (${c.invalid})</div><div class="u-maxh-140px adm-items">${j.invalid_rows.map(r => `<div>rij ${r.row}: ${E(r.name || '(geen naam)')} — ${E(r.errors.join('; '))}</div>`).join('')}</div>`;
+    if (j.duplicates.length) h += `<div class="adm-h">Duplicaten (${j.duplicates.length})</div><div class="u-maxh-140px adm-items">${j.duplicates.map(d => `<div>rij ${d.row}: ${E(d.name)}${d.IPN ? ' [' + E(d.IPN) + ']' : ''} — ${d.kind === 'in_file' ? 'komt eerder voor in rij ' + d.first_row : 'bestaat al als #' + d.match_id + ' ' + E(d.match_name)}</div>`).join('')}</div>`;
+    if (j.warnings.length) h += `<div class="adm-h">Waarschuwingen</div><div class="u-maxh-120px adm-items">${j.warnings.map(w => `<div>rij ${w.row}: ${E(w.message)}</div>`).join('')}</div>`;
+    if (j.updates.length) h += `<div class="adm-h">Wijzigingen bij bijwerken (eerste ${j.updates.length})</div><div class="u-maxh-140px adm-items">${j.updates.map(u => `<div>#${u.id} ${E(u.name)}: ${Object.entries(u.diff).map(([k, v]) => `${k} ${E(JSON.stringify(v[0]))} → ${E(JSON.stringify(v[1]))}`).join(', ') || 'geen verschil'}</div>`).join('')}</div>`;
     const can = replace ? j.replace_possible : (c.create + c.update > 0 && !(j.missing_required || []).length);
-    h += `<div style="display:flex;gap:8px;margin-top:14px"><button class="btn ${replace ? 'danger' : ''}" data-act="impCommit" ${can ? '' : 'disabled'}>${replace ? 'Alles vervangen' : `Importeren (${c.create} nieuw, ${c.update} bijwerken)`}</button><button class="btn sec" data-act="impCancel">Annuleren</button></div>
+    h += `<div class="u-gap-8px u-mt-14px" style="display:flex"><button class="btn ${replace ? 'danger' : ''}" data-act="impCommit" ${can ? '' : 'disabled'}>${replace ? 'Alles vervangen' : `Importeren (${c.create} nieuw, ${c.update} bijwerken)`}</button><button class="btn sec" data-act="impCancel">Annuleren</button></div>
       <div class="adm-note">Vóór het importeren wordt automatisch een backup gemaakt; alles gebeurt in één stap, bij een fout is er niets gewijzigd.</div>`;
     $('impOut').innerHTML = h;
   }
   async function impCommit() {
     const replace = imp.kind === 'json' && imp.options.mode === 'replace';
     if (replace && prompt('Dit vervangt ALLE huidige data. Typ VERVANGEN om door te gaan:') !== 'VERVANGEN') return;
-    if (!replace && !confirm(`${imp.counts.create} nieuw en ${imp.counts.update} bijwerken. Importeren?`)) return;
+    if (!replace && !await ask(`${imp.counts.create} nieuw en ${imp.counts.update} bijwerken. Importeren?`)) return;
     try {
       const r = await api('/api/import/commit', 'POST', { token: imp.token, confirm: true });
       imp = null; T(`✓ Import klaar: ${r.created} nieuw, ${r.updated} bijgewerkt, ${r.skipped} overgeslagen`);
@@ -224,15 +224,15 @@
     let h = `<div class="adm-note">Bestanden mogen ook rechtstreeks in de mediamap (of een submap) worden geplaatst, bijvoorbeeld via een Samba-share. Ze verschijnen direct in Mediabeheer en zijn te koppelen aan onderdelen. Extern geplaatste bestanden worden <b>nooit automatisch</b> opgeruimd.</div>
       <div class="adm-h">Ongebruikt, door de app geüpload (${app.length}, ${SZ(app.reduce((n, f) => n + f.size, 0))})</div>`;
     const tbl = list => `<table class="adm-tbl"><tr><th>Bestand</th><th>Grootte</th><th>Leeftijd</th></tr>${list.map(f => `<tr><td><a href="${E(f.url)}" target="_blank" rel="noopener">${E(f.name)}</a></td><td>${SZ(f.size)}</td><td>${f.age_min} min</td></tr>`).join('')}</table>`;
-    h += app.length ? tbl(app) + `<div style="margin-top:8px"><button class="btn danger sm" data-act="delorph">🗑 Deze ${app.length} bestanden verwijderen</button></div>` : '<div class="adm-ok">✓ Niets op te ruimen</div>';
+    h += app.length ? tbl(app) + `<div class="u-mt-8px"><button class="btn danger sm" data-act="delorph">🗑 Deze ${app.length} bestanden verwijderen</button></div>` : '<div class="adm-ok">✓ Niets op te ruimen</div>';
     if (o.skipped_recent.length) h += `<div class="adm-note">${o.skipped_recent.length} recent geüpload bestand(en) worden overgeslagen (minder dan ${o.grace_min} min oud), voor het geval het formulier nog niet is opgeslagen.</div>`;
     h += `<div class="adm-h">Extern geplaatst en nog niet gekoppeld (${ext.length})</div>`;
-    h += ext.length ? tbl(ext) + `<div style="margin-top:8px"><button class="btn sec sm" data-act="delorphext">🗑 Ook deze ${ext.length} extern geplaatste bestanden verwijderen…</button></div>` : '<div class="adm-note">Geen.</div>';
+    h += ext.length ? tbl(ext) + `<div class="u-mt-8px"><button class="btn sec sm" data-act="delorphext">🗑 Ook deze ${ext.length} extern geplaatste bestanden verwijderen…</button></div>` : '<div class="adm-note">Geen.</div>';
     h += `<div class="adm-h">Extern geplaatst: controle (${sc.external_files} bestanden)</div>`;
     h += sc.problems.length ? `<table class="adm-tbl"><tr><th>Bestand</th><th>Probleem</th></tr>${sc.problems.map(x => `<tr><td>${E(x.name)}</td><td>${E(x.problems.join('; '))}</td></tr>`).join('')}</table>` : '<div class="adm-ok">✓ Geen problemen</div>';
     h += `<div class="adm-h">Verwijzingen naar ontbrekende bestanden (${b.length})</div>`;
     h += b.length ? `<table class="adm-tbl"><tr><th>Onderdeel</th><th>Veld</th><th>Bestand</th></tr>${b.map(x => `<tr><td><a data-act="open" data-arg="${x.partId}">#${x.partId} ${E(x.partName)}</a></td><td>${x.field}</td><td>${E(x.file)}</td></tr>`).join('')}</table>
-      <div style="margin-top:8px"><button class="btn sm" data-act="repair" data-arg="clear_broken_media">🛠 Ontbrekende verwijzingen wissen</button></div>` : '<div class="adm-ok">✓ Alle foto\'s en documenten bestaan</div>';
+      <div class="u-mt-8px"><button class="btn sm" data-act="repair" data-arg="clear_broken_media">🛠 Ontbrekende verwijzingen wissen</button></div>` : '<div class="adm-ok">✓ Alle foto\'s en documenten bestaan</div>';
     $('admBody').innerHTML = h;
   }
 
@@ -247,27 +247,27 @@
     };
     let h = `<div class="adm-grid"><div class="adm-card"><div class="l">Geïnstalleerd</div><div class="v">${E(u.current)}</div></div>
       <div class="adm-card ${u.available ? 'warning' : 'ok'}"><div class="l">Nieuwste versie</div><div class="v">${E(u.latest || '—')}</div><div class="s">${u.available ? 'update beschikbaar' : u.latest ? 'je bent bij' : ''}</div></div>
-      <div class="adm-card"><div class="l">Laatst gecontroleerd</div><div class="v" style="font-size:14px">${fdt(u.checked_at)}</div><div class="s">elke 12 uur automatisch</div></div></div>`;
+      <div class="adm-card"><div class="l">Laatst gecontroleerd</div><div class="u-fs-14px v">${fdt(u.checked_at)}</div><div class="s">elke 12 uur automatisch</div></div></div>`;
     if (!u.enabled) h += `<div class="adm-note">${E(reasons.check_disabled)}</div>`;
-    if (u.error) h += `<div class="adm-note" style="color:var(--red)">⚠ Controleren op GitHub is niet gelukt: ${E(u.error)}</div>`;
+    if (u.error) h += `<div class="u-c-red adm-note">⚠ Controleren op GitHub is niet gelukt: ${E(u.error)}</div>`;
     if (u.available) {
-      h += `<div class="adm-h">Wat is er nieuw in ${E(u.latest)}</div><pre class="adm-pre" style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px">${E(u.notes || 'Geen release-notities.')}</pre>
-        <div style="margin-top:6px"><a href="${E(u.url)}" target="_blank" rel="noopener" style="color:var(--acc2)">Bekijk de release op GitHub ↗</a></div>`;
+      h += `<div class="adm-h">Wat is er nieuw in ${E(u.latest)}</div><pre class="u-ws-pre-wrap u-maxh-260px u-ov-auto u-fs-12px adm-pre">${E(u.notes || 'Geen release-notities.')}</pre>
+        <div class="u-mt-6px"><a class="u-c-acc2" href="${E(u.url)}" target="_blank" rel="noopener">Bekijk de release op GitHub ↗</a></div>`;
       if (u.install_possible) {
-        h += `<div class="adm-note" style="margin-top:12px">Bijwerken downloadt de release van GitHub, controleert de controlesom (SHA-256), maakt eerst een back-up van de database en de programmacode, vervangt de programmabestanden (data, media, back-ups en .env blijven ongemoeid) en herstart de app. Dat duurt ongeveer 10 seconden. Bij een fout wordt automatisch teruggezet.</div>
-          <div style="margin-top:8px"><button class="btn sm" data-act="doupdate" data-arg="${E(u.latest)}">⬆ Bijwerken naar ${E(u.latest)}</button></div>`;
+        h += `<div class="u-mt-12px adm-note">Bijwerken downloadt de release van GitHub, controleert de controlesom (SHA-256), maakt eerst een back-up van de database en de programmacode, vervangt de programmabestanden (data, media, back-ups en .env blijven ongemoeid) en herstart de app. Dat duurt ongeveer 10 seconden. Bij een fout wordt automatisch teruggezet.</div>
+          <div class="u-mt-8px"><button class="btn sm" data-act="doupdate" data-arg="${E(u.latest)}">⬆ Bijwerken naar ${E(u.latest)}</button></div>`;
       } else if (u.install_blocked === 'docker') {
         h += `<div class="adm-h">Bijwerken (Docker)</div><div class="adm-note">Bij Docker bouw je de image opnieuw. Voer uit in de map van het project (database en media blijven bewaard):</div>
-          <pre class="adm-pre" style="user-select:all">${E(u.commands.join('\n'))}</pre>
+          <pre class="u-user-select-all adm-pre">${E(u.commands.join('\n'))}</pre>
           <div class="adm-note">Geen git? Download de zip bij de release, kopieer alle bestanden over je projectmap (niet data, media, backups of .env) en voer alleen het tweede commando uit.</div>`;
-      } else h += `<div class="adm-note" style="margin-top:12px">${E(reasons[u.install_blocked] || '')}</div>`;
-    } else if (u.latest) h += '<div class="adm-ok" style="margin-top:12px">✓ Je gebruikt de nieuwste versie</div>';
-    h += '<div class="acts" style="margin-top:14px"><button class="btn sec sm" data-act="tab" data-arg="upd">↻ Opnieuw controleren</button></div>';
+      } else h += `<div class="u-mt-12px adm-note">${E(reasons[u.install_blocked] || '')}</div>`;
+    } else if (u.latest) h += '<div class="u-mt-12px adm-ok">✓ Je gebruikt de nieuwste versie</div>';
+    h += '<div class="u-mt-14px acts"><button class="btn sec sm" data-act="tab" data-arg="upd">↻ Opnieuw controleren</button></div>';
     $('admBody').innerHTML = h;
   }
 
   async function doUpdate(ver) {
-    if (!confirm(`Bijwerken naar ${ver}?\n\nEr wordt eerst automatisch een back-up gemaakt van de database en de programmacode.\nDe app herstart daarna en is zo'n 10 seconden niet bereikbaar.`)) return;
+    if (!await ask(`Bijwerken naar ${ver}?\n\nEr wordt eerst automatisch een back-up gemaakt van de database en de programmacode.\nDe app herstart daarna en is zo'n 10 seconden niet bereikbaar.`)) return;
     $('admBody').innerHTML = '<div class="adm-note"><i class="spin">⟳</i> Bijwerken… even geduld, dit venster niet sluiten.</div>';
     let r;
     try { r = await api('/api/admin/update/install', 'POST', { version: ver, confirm: true }); }
@@ -276,7 +276,7 @@
     const t0 = Date.now();
     const poll = async () => {
       try { const j = await (await fetch('/api/health', { cache: 'no-store' })).json(); if (j.version === ver) { location.reload(); return; } } catch (e) { }
-      if (Date.now() - t0 > 90000) { $('admBody').innerHTML += '<div class="adm-note" style="color:var(--red)">De app komt niet terug. Start hem handmatig opnieuw (bij Windows: via het startbestand). De vorige programmacode staat als zip in de back-upmap.</div>'; return; }
+      if (Date.now() - t0 > 90000) { $('admBody').innerHTML += '<div class="u-c-red adm-note">De app komt niet terug. Start hem handmatig opnieuw (bij Windows: via het startbestand). De vorige programmacode staat als zip in de back-upmap.</div>'; return; }
       setTimeout(poll, 2000);
     };
     setTimeout(poll, 4000);
@@ -293,7 +293,7 @@
     h += `<div class="adm-filters"><select data-f="level">${[['info', 'Alles'], ['warning', 'Waarschuwingen+'], ['error', 'Alleen fouten']].map(([v, l]) => `<option value="${v}" ${logF.level === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select data-f="category"><option value="">Alle categorieën</option>${['app', 'db', 'media', 'upload', 'backup', 'restore', 'repair', 'import', 'export', 'ai', 'startup', 'admin', 'auth', 'mail', 'update'].map(c => `<option ${logF.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
       <input data-f="q" placeholder="Zoek in logboek…" value="${E(logF.q)}"><a class="btn sec sm" href="/api/admin/logs/download" download>↓ Logbestand</a></div>`;
-    h += d.entries.length ? `<table class="adm-tbl adm-log">${d.entries.map(e => `<tr class="${e.level}"><td style="white-space:nowrap">${e.ts}</td><td>${e.level}</td><td>${E(e.category)}</td><td>${E(e.message)}</td></tr>`).join('')}</table>` : '<div class="adm-ok">Geen meldingen</div>';
+    h += d.entries.length ? `<table class="adm-tbl adm-log">${d.entries.map(e => `<tr class="${e.level}"><td class="u-ws-nowrap">${e.ts}</td><td>${e.level}</td><td>${E(e.category)}</td><td>${E(e.message)}</td></tr>`).join('')}</table>` : '<div class="adm-ok">Geen meldingen</div>';
     $('admBody').innerHTML = h;
   }
 
@@ -320,12 +320,12 @@
       else if (a === 'mkbackup') { await api('/api/backups', 'POST'); T('✓ Backup gemaakt en gecontroleerd'); go(tab); }
       else if (a === 'verify') { const r = await api(`/api/backups/${encodeURIComponent(arg)}/verify`, 'POST'); T(r.ok ? `✓ ${arg} is geldig (${r.counts.parts} onderdelen)` : '⚠ ' + r.errors.join('; ')); }
       else if (a === 'restore') await doRestore(arg);
-      else if (a === 'delbackup') { if (confirm('Backup verwijderen: ' + arg + '?')) { await api('/api/backups/' + encodeURIComponent(arg), 'DELETE'); go('bk'); } }
+      else if (a === 'delbackup') { if (await ask('Backup verwijderen: ' + arg + '?')) { await api('/api/backups/' + encodeURIComponent(arg), 'DELETE'); go('bk'); } }
       else if (a === 'retention') { const r = await api('/api/admin/retention/run', 'POST', {}); T(`🧹 ${r.deleted.length} backup(s) opgeruimd`); go('bk'); }
       else if (a === 'impPreview') await impPreview();
       else if (a === 'impCommit') await impCommit();
       else if (a === 'impCancel') await impCancel();
-      else if (a === 'delorphext') { if (confirm('Extern geplaatste bestanden die nergens aan gekoppeld zijn definitief verwijderen? Dit kan niet ongedaan worden gemaakt.')) { const r = await api('/api/media/orphans?include_external=1', 'DELETE'); T(`🗑 ${r.count} bestand(en) verwijderd`); go('media'); } }
+      else if (a === 'delorphext') { if (await ask('Extern geplaatste bestanden die nergens aan gekoppeld zijn definitief verwijderen? Dit kan niet ongedaan worden gemaakt.')) { const r = await api('/api/media/orphans?include_external=1', 'DELETE'); T(`🗑 ${r.count} bestand(en) verwijderd`); go('media'); } }
       else if (a === 'delorph') { const r = await api('/api/media/orphans', 'DELETE'); T(`🗑 ${r.count} bestand(en) verwijderd`); go('media'); }
     } catch (x) { T('⚠ ' + (x.message || x)); }
   }

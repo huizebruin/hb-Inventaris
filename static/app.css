@@ -52,7 +52,8 @@
   --acc2: #01ab7e;
   --text: #dde2ee;
   --text2: #9aa0b8;
-  --text3: #01ab7e;
+  --text3: #8e95ad;
+  --acc-text: #f0c040;
   --green: #4db884;
   --red: #e05c5c;
   --orange: #e0944a;
@@ -64,14 +65,15 @@ body.light {
   --surf: #ffffff;
   --surf2: #eef0f5;
   --border: #d0d5e0;
-  --acc: #d4a000;
-  --acc2: #01ab7e;
+  --acc: #e0ac10;
+  --acc-text: #7a5800;
+  --acc2: #00765a;
   --text: #1a1d2e;
   --text2: #3a4060;
-  --text3: #01ab7e;
-  --green: #2d9e60;
-  --red: #cc3333;
-  --orange: #c97820
+  --text3: #596078;
+  --green: #1d7445;
+  --red: #bd2c2c;
+  --orange: #94540c
 }
 
 body.readonly .btn:not(.readonly-ok) {
@@ -85,7 +87,7 @@ body.readonly .abtn:not(.readonly-ok) {
 }
 
 body.readonly::after {
-  content: '🔒 Alleen-lezen';
+  content: 'Alleen-lezen';
   position: fixed;
   bottom: 70px;
   right: 12px;
@@ -143,7 +145,7 @@ header {
 .logo {
   font-size: 16px;
   font-weight: 700;
-  color: var(--acc);
+  color: var(--acc-text);
   white-space: nowrap;
   letter-spacing: -.3px
 }
@@ -202,7 +204,7 @@ header {
 }
 
 .stats b {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .layout {
@@ -244,7 +246,7 @@ aside {
 }
 
 .sid-all.active {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .sid-grp {
@@ -253,7 +255,7 @@ aside {
 
 .sid-root {
   padding: 8px 14px 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .1em;
   text-transform: uppercase;
@@ -270,7 +272,7 @@ aside {
 }
 
 .sid-root.active {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .sid-child {
@@ -292,7 +294,7 @@ aside {
 
 .sid-child.active {
   background: var(--surf2);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .cnt {
@@ -309,7 +311,7 @@ aside {
 
 .sid-all .cnt,
 .sid-root .cnt {
-  color: var(--acc);
+  color: var(--acc-text);
   border-color: var(--acc);
   background: rgba(240, 192, 64, .08)
 }
@@ -336,7 +338,7 @@ aside {
 }
 
 .ver {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3);
   font-family: 'JetBrains Mono', monospace;
   white-space: nowrap
@@ -393,7 +395,7 @@ main {
 
 .btn.sec:hover {
   border-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .tw {
@@ -411,7 +413,7 @@ thead th {
   background: var(--surf);
   padding: 9px 14px;
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
@@ -429,7 +431,7 @@ thead th:hover {
 }
 
 thead th.sorted {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 tbody tr {
@@ -481,7 +483,7 @@ tbody tr.low-stock {
 }
 
 .pe-section-title {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
@@ -598,6 +600,10 @@ td {
   color: var(--text2)
 }
 
+.qn {
+  color: var(--text)
+}
+
 .tda {
   text-align: right;
   white-space: nowrap
@@ -624,7 +630,7 @@ td {
 
 .abtn:hover {
   border-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .abtn.del:hover {
@@ -700,7 +706,7 @@ td {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 24px;
   flex-shrink: 0
 }
 
@@ -736,7 +742,7 @@ td {
 }
 
 .dhdr h2 {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
   margin-bottom: 2px;
@@ -783,7 +789,7 @@ td {
 }
 
 .dstock .lbl {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text2);
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -829,7 +835,7 @@ td {
 
 .adj button:hover {
   border-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .dbody {
@@ -1048,7 +1054,7 @@ td {
 }
 
 .iup .iuph {
-  font-size: 26px;
+  font-size: 24px;
   margin-bottom: 6px
 }
 
@@ -1078,7 +1084,7 @@ td {
 }
 
 .ltag {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3)
 }
 
@@ -1116,7 +1122,7 @@ td {
 }
 
 .dtab.active {
-  color: var(--acc);
+  color: var(--acc-text);
   border-bottom-color: var(--acc)
 }
 
@@ -1181,7 +1187,7 @@ td {
 }
 
 .pdf-size {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3);
   font-family: 'JetBrains Mono', monospace;
   flex-shrink: 0
@@ -1262,7 +1268,7 @@ td {
   background: none;
   border: none;
   color: var(--text2);
-  font-size: 10px;
+  font-size: 11px;
   font-family: 'Inter', sans-serif;
   cursor: pointer;
   display: flex;
@@ -1280,7 +1286,7 @@ td {
 }
 
 .mob-nav button.active {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .mob-nav button:hover {
@@ -1373,7 +1379,7 @@ td {
 }
 
 .card-loc {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--green);
   font-family: 'JetBrains Mono', monospace;
   margin-top: 2px
@@ -1533,7 +1539,7 @@ td {
 
   /* Recent bar compact */
   #recentBar {
-    font-size: 10px;
+    font-size: 11px;
     padding: 4px 12px;
     gap: 4px;
     flex-wrap: nowrap;
@@ -1542,7 +1548,7 @@ td {
   }
 
   #recentBar button {
-    font-size: 10px;
+    font-size: 11px;
     padding: 2px 6px;
     white-space: nowrap;
     flex-shrink: 0
@@ -1603,7 +1609,7 @@ td {
   .field input,
   .field select {
     padding: 10px;
-    font-size: 15px
+    font-size: 14px
   }
 }
 
@@ -1628,7 +1634,7 @@ td {
 }
 
 .order-status {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 8px;
@@ -1638,7 +1644,7 @@ td {
 
 .order-status.besteld {
   background: rgba(240, 192, 64, .15);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .order-status.onderweg {
@@ -1714,7 +1720,7 @@ td {
 }
 
 .proj-status {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 8px;
@@ -1738,7 +1744,7 @@ td {
 }
 
 .proj-tag {
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 6px;
   background: rgba(91, 184, 245, .12);
@@ -1923,7 +1929,7 @@ td {
 }
 
 .media-item .mi-name {
-  font-size: 10px;
+  font-size: 11px;
   font-family: 'JetBrains Mono', monospace;
   color: var(--text2);
   white-space: nowrap;
@@ -1932,19 +1938,19 @@ td {
 }
 
 .media-item .mi-size {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3);
   font-family: 'JetBrains Mono', monospace
 }
 
 .media-item .mi-used {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--green);
   margin-top: 2px
 }
 
 .media-item .mi-orphan {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--orange);
   margin-top: 2px
 }
@@ -2023,7 +2029,7 @@ td {
   font-size: 32px;
   font-weight: 700;
   font-family: 'JetBrains Mono', monospace;
-  color: var(--acc);
+  color: var(--acc-text);
   line-height: 1
 }
 
@@ -2091,7 +2097,7 @@ td {
 
 .dash-tab.active {
   border-bottom-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .dash-bar-row {
@@ -2166,7 +2172,7 @@ td {
 }
 
 .kast-card .kc-count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3);
   font-family: 'JetBrains Mono', monospace;
   margin-top: 3px
@@ -2210,7 +2216,7 @@ td {
 }
 
 .vak-card .vc-count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text3);
   margin-top: 2px
 }
@@ -2948,7 +2954,7 @@ aside,
   }
 
   .mob-nav button {
-    font-size: 9px
+    font-size: 11px
   }
 }
 
@@ -3026,7 +3032,7 @@ aside,
   border-radius: 9px;
   background: var(--red);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-family: 'JetBrains Mono', monospace;
   display: flex;
@@ -3113,7 +3119,7 @@ aside,
 
 .alert-row.is-on {
   background: rgba(240, 192, 64, .1);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .alert-sep {
@@ -3229,7 +3235,7 @@ aside,
 }
 
 .mm-group.open .mm-ghead {
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .mm-chev {
@@ -3308,7 +3314,7 @@ aside,
 
   .mm-item {
     padding: 12px 12px;
-    font-size: 15px
+    font-size: 14px
   }
 
   .mm-ghead {
@@ -3331,7 +3337,7 @@ aside,
 
   .alert-row {
     padding: 13px 12px;
-    font-size: 15px
+    font-size: 14px
   }
 
   .alert-btn {
@@ -3413,7 +3419,7 @@ aside,
 
 .qb:hover {
   border-color: var(--acc);
-  color: var(--acc);
+  color: var(--acc-text);
   background: var(--surf2)
 }
 
@@ -3479,7 +3485,7 @@ body.readonly .qb {
 
 .kebab[aria-expanded=true] {
   border-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .pop {
@@ -3579,7 +3585,7 @@ body.readonly .qb {
 .chip.on {
   background: rgba(240, 192, 64, .14);
   border-color: var(--acc);
-  color: var(--acc)
+  color: var(--acc-text)
 }
 
 .chip.on .n {
@@ -3614,7 +3620,7 @@ body.readonly .qb {
 }
 
 .bb-count b {
-  color: var(--acc);
+  color: var(--acc-text);
   font-size: 14px
 }
 
@@ -3656,7 +3662,7 @@ body.dense .qb {
 
   .pop-item {
     padding: 12px 12px;
-    font-size: 15px
+    font-size: 14px
   }
 
   .chip {
@@ -3688,7 +3694,7 @@ body.dense .qb {
   }
 
   .card-qty {
-    font-size: 17px
+    font-size: 16px
   }
 
   .card-qty .qb {
@@ -3789,22 +3795,22 @@ body.dense .qb {
   background: var(--surf2); border: 1px solid var(--border); color: var(--text2);
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap
 }
-.dchip.mono { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text) }
+.dchip.mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text) }
 .dchip.warn { color: var(--orange, #f59e0b); border-color: currentColor }
 .dacts { display: flex; gap: 6px; margin-top: 10px }
 .dacts .btn { flex: 1; font-size: 12px; padding: 6px 8px; white-space: nowrap }
-.dacts .btn.dmore { flex: 0 0 auto; padding: 6px 12px; font-size: 15px; line-height: 1 }
+.dacts .btn.dmore { flex: 0 0 auto; padding: 6px 12px; font-size: 14px; line-height: 1 }
 .dstock { flex-wrap: wrap; row-gap: 8px }
 .dsnum { min-width: 92px }
 .dbar .sbar { width: 84px; margin-top: 7px }
-.dmin { font-size: 10.5px; color: var(--text2); margin-top: 4px }
+.dmin { font-size: 11px; color: var(--text2); margin-top: 4px }
 .dmin .dlow { color: var(--red); font-weight: 600 }
 .dmin .dnomin { color: var(--text3) }
 .dpricetoggle {
   flex: 1 0 100%; background: none; border: none; text-align: left; padding: 0;
-  font-size: 11.5px; color: var(--text2); cursor: pointer
+  font-size: 12px; color: var(--text2); cursor: pointer
 }
-.dpricetoggle:hover { color: var(--acc) }
+.dpricetoggle:hover { color: var(--acc-text) }
 #adjPriceRow { flex: 1 0 100%; margin: 0 -16px -10px; flex-wrap: wrap }
 @media (max-width: 640px) {
   .dacts .btn { padding: 9px 8px; font-size: 13px }
@@ -3826,7 +3832,7 @@ body.dense .qb {
 .scan-manual input:focus { border-color: var(--acc) }
 .scan-btns { display: flex; gap: 8px }
 .scan-btns .btn { flex: 1; font-size: 12px }
-.scan-log { font-size: 11.5px; color: var(--text2); max-height: 96px; overflow-y: auto }
+.scan-log { font-size: 12px; color: var(--text2); max-height: 96px; overflow-y: auto }
 @media (max-width: 640px) { .scan-modal .qr-video { max-height: 32vh } }
 
 /* ── SWIPE-ACTIES (kaarten) ── */
@@ -3847,4 +3853,213 @@ tbody tr:focus-visible, .card:focus-visible { outline-offset: -2px }
 mark.hl { background: rgba(240, 192, 64, .32); color: inherit; border-radius: 2px; padding: 0 1px }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
+}
+
+/* ── Mobiel: namen op twee regels, vaste voorraadkolom, geen dubbele knoppen ── */
+@media (max-width: 640px) {
+  .card-name { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+  .card-qty .qcell { width: 108px }
+  .card-qty .qwrap { justify-content: space-between }
+  .toolbar-new, .toolbar-menu-btn { display: none !important }
+  .toolbar-title { display: block; flex: 1 }
+}
+#pOvl .mftr { flex-wrap: wrap }
+.form-warn { flex: 0 0 100%; box-sizing: border-box; text-align: left; border: 1px solid var(--orange); border-radius: var(--r); padding: 8px 12px; font-size: 12px; color: var(--text) }
+.form-warn ul { margin: 4px 0 0 18px }
+.empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px }
+th[data-col]:focus-visible, [role="button"]:focus-visible { outline-offset: -2px }
+th[aria-sort="ascending"]::after { content: ' ↑' }
+th[aria-sort="descending"]::after { content: ' ↓' }
+
+/* ── Iconen ── */
+svg.i { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+svg.i-lead { margin-right: .4em }
+.mob-nav .ico svg.i { width: 20px; height: 20px; margin: 0 }
+.ph svg.i, .card-img-ph svg.i { width: 18px; height: 18px; margin: 0; color: var(--text3); stroke-width: 1.6 }
+.empty .big svg.i { width: 40px; height: 40px; margin: 0; color: var(--text3); stroke-width: 1.5 }
+.mm-item .ic svg.i, .pop-item .ic svg.i, .chip .ic svg.i { margin: 0 }
+.row-ic { color: var(--text3); margin-left: 6px; font-size: 12px; font-weight: 400 }
+.row-ic.exp { color: var(--orange) }
+
+/* Brede schermen: locatie niet helemaal rechts, maar direct na de naamkolom */
+@media (min-width: 1100px) {
+  th[data-col="name"], td.tdn { width: 58% }
+  th[data-col="loc"] { width: 30% }
+}
+
+/* Smalle telefoons: meer ruimte voor de naam */
+@media (max-width: 360px) {
+  .card { gap: 8px }
+  .card-img, .card-img-ph { width: 36px !important; height: 36px !important }
+  .card-qty .qcell { width: 96px }
+}
+
+/* ── Afwerking ── */
+:root { color-scheme: dark }
+body.light { color-scheme: light }
+.mbdy select:not([class]), .mbdy select[class^="u-"]:not(.psupp-sel), #orderBody select { background: var(--surf2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r); padding: 4px 8px; font-family: inherit }
+.diph svg.i { width: 24px; height: 24px; margin: 0; color: var(--text3); stroke-width: 1.6 }
+.imgph svg.i, .kc-icon svg.i { margin: 0 }
+.kc-icon { color: var(--text2) }
+#advSearchBtn { min-width: 30px; height: 30px; display: flex; align-items: center; justify-content: center }
+.adj input { min-width: 0 }
+.adj button.btn { width: auto; min-width: 44px; flex-shrink: 0 }
+@media (min-width: 641px) { .dash-bar-label { width: 190px } }
+@media (max-width: 640px) {
+  .dash-tab svg.i { display: none }
+  .scan-btns { flex-wrap: wrap }
+}
+@media (max-width: 360px) {
+  #srch { padding-right: 30px }
+  #srch::placeholder { font-size: 13px }
+  .mob-nav button { font-size: 10px; padding-left: 0; padding-right: 0 }
+  .dash-bar-label { width: 96px }
+  .dash-bar-track { min-width: 24px }
+  .dash-bar-count { min-width: 0 !important }
+}
+
+/* ── Telefoon + tablet: vensters altijd te sluiten ──
+   Niet hoger dan het zichtbare deel van het scherm (dus zonder adresbalk), kop blijft staan
+   en het kruisje staat altijd rechtsboven, ook als de kop te breed is. */
+@media (max-width: 1024px) {
+  .modal, .modal.wide { max-height: calc(100vh - 24px) !important; max-height: calc(100dvh - 24px) !important }
+  .modal .mhdr { position: sticky; top: 0; z-index: 30; flex-wrap: wrap; gap: 8px; padding-right: 60px; min-height: 60px; box-sizing: border-box }
+  .modal .mhdr > * { max-width: 100%; flex-wrap: wrap }
+  .modal .mhdr .xcls[onclick^="close"], .modal .mhdr .xcls[onclick*="remove"] { position: absolute; top: 10px; right: 8px }
+}
+
+/* ═══════════ INDELING: zijbalk, filterregel, tabel, telefoon ═══════════ */
+.sid-head { display: flex; align-items: stretch; padding: 0 6px }
+.sid-tog { flex: 0 0 24px; background: none; border: none; color: var(--text2); font-size: 16px; cursor: pointer; border-radius: 6px; transition: transform .15s }
+.sid-grp.open .sid-tog { transform: rotate(90deg) }
+.sid-head .sid-root { flex: 1; min-width: 0; gap: 8px; justify-content: flex-start; padding: 8px 8px 8px 4px; border-radius: 6px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--text) }
+.sid-head .sid-root:hover, .sid-head .sid-root.active { background: var(--surf2) }
+.sid-head .sid-root.active { color: var(--acc-text) }
+.sid-dot { flex: 0 0 8px; height: 8px; border-radius: 50% }
+.sid-lbl { flex: 1; min-width: 0; line-height: 1.3 }
+.sid-kids { display: none }
+.sid-grp.open .sid-kids { display: block }
+.sid-kids .sid-child { padding-left: 46px }
+.v-count { color: var(--text2); font-size: 12px; font-weight: 500; margin-left: 4px }
+.mob-sort { display: none }
+.subbar { display: flex; flex-direction: column; flex-shrink: 0; min-width: 0 }
+.tdcat, th[data-col="cat"] { min-width: 180px; max-width: 220px }
+.tdloc, th[data-col="loc"] { min-width: 130px; white-space: nowrap }
+
+@media (min-width: 1280px) {
+  body:not(.detail-open) .subbar { flex-direction: row; align-items: center; border-bottom: 1px solid var(--border) }
+  body:not(.detail-open) .subbar .chips { border-bottom: none; flex-shrink: 0 }
+  body:not(.detail-open) #recentBar { flex: 1; min-width: 0; justify-content: flex-end; border-bottom: none !important; background: none !important }
+}
+@media (max-width: 1599px) { body.detail-open .tdcat, body.detail-open th[data-col="cat"] { display: none } }
+@media (min-width: 641px) { .card-cat { display: none } }
+
+@media (max-width: 640px) {
+  .toolbar .toolbar-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px }
+  .mob-sort { display: block; flex: 0 0 auto; max-width: 48%; background: var(--surf2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-family: inherit }
+  .subbar #recentBar { display: none !important }
+  .card-loc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .card-cat { font-family: 'Inter', sans-serif; color: var(--text2) }
+  .card-cat::before { content: ' · ' }
+  .mob-nav .nav-add .ico { display: flex; align-items: center; justify-content: center; width: 40px; height: 30px; border-radius: 15px; background: var(--acc); color: #000 }
+}
+.sid-lbl { overflow-wrap: anywhere; hyphens: auto }
+@media (min-width: 641px) and (max-width: 1024px) { .layout { grid-template-columns: 210px minmax(0, 1fr) } aside { width: 210px } }
+
+/* ═══════════ Projecten, inkooporders, winstanalyse ═══════════ */
+.proj-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0 }
+.proj-actions .proj-status { margin-right: 6px }
+#ordersListView .order-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px }
+.oc-head { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.oc-dot { flex: 0 0 10px; height: 10px; border-radius: 50% }
+.oc-supp { color: var(--text); font-size: 14px }
+.oc-nr { color: var(--text3); font-size: 12px; font-family: 'JetBrains Mono', monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.oc-head .order-status { margin-left: auto }
+.oc-items { color: var(--text); font-size: 13px; overflow-wrap: anywhere }
+.oc-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px }
+.oc-meta { font-size: 12px; color: var(--text2) }
+.oc-actions { display: flex; gap: 6px; flex-shrink: 0 }
+.proj-bar { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.bom-add { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center }
+.wa-row { margin-bottom: 10px }
+.wa-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text); margin-bottom: 4px }
+.wa-top b { white-space: nowrap }
+.wa-track { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surf2) }
+.wa-track i { display: block; height: 100% }
+/* Terugknop + titel op één regel, ruim genoeg om aan te tikken */
+.modal .mhdr > div:first-child { flex-wrap: nowrap; min-width: 0 }
+.modal .mhdr h3 { min-width: 0; overflow-wrap: anywhere }
+#projBack, #ordersBack { flex: 0 0 auto; min-width: 40px; min-height: 40px; font-size: 22px !important }
+
+@media (max-width: 640px) {
+  #projListView, #projDetailView, #ordersListView, #orderDetailView { max-height: none !important; overflow: visible !important }
+  #projListView .proj-card { flex-direction: column; align-items: stretch; gap: 10px }
+  .proj-actions .proj-status { margin-right: auto }
+  .proj-actions .abtn { min-width: 44px; min-height: 40px }
+  .proj-bar { margin-left: 0; width: 100% }
+  .proj-bar .btn { flex: 1 1 auto }
+  .bom-add { flex-wrap: wrap }
+  .bom-add select { flex: 1 1 100% !important; min-width: 0; max-width: 100% }
+  .bom-add .btn { flex: 1 }
+  .bom-row { grid-template-columns: minmax(0, 1fr) 44px 56px 52px 40px !important; gap: 6px !important; padding-left: 12px !important; padding-right: 12px !important }
+  .bom-row > div { min-width: 0; overflow-wrap: anywhere }
+  .bom-row > div:last-child { flex-direction: column }
+
+  .modal table.tbl-stack { display: block; overflow: visible }
+  .tbl-stack thead { display: none }
+  .tbl-stack tbody { display: block }
+  .tbl-stack tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 14px }
+  .tbl-stack td { display: block; padding: 0 !important; text-align: left !important; font-size: 13px }
+  .tbl-stack td:first-child { grid-column: 1 / -1; font-weight: 600 }
+  .tbl-stack td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--text3); font-weight: 400 }
+  /* Tabbladen in het detailscherm passen naast elkaar */
+  .dtabs { display: flex }
+  .dtabs .dtab { flex: 1 1 auto; padding-left: 2px !important; padding-right: 2px !important; text-align: center }
+}
+.bom-add select { min-width: 0 }
+.dr.dr-proj { flex-direction: column; align-items: stretch; gap: 6px }
+.dr.dr-proj .dv { text-align: left; max-width: none }
+.dr.dr-proj .dv > span { display: block !important; margin: 0 0 4px !important; padding: 8px 10px !important }
+
+/* ── Bevestigingsvenster ── */
+.overlay.ask-ovl { z-index: 900; align-items: center; justify-content: center; padding: 16px }
+.ask-ovl .modal.ask { width: min(420px, 100%); height: auto; min-height: 0; padding: 20px; border-radius: var(--r) }
+.ask p { margin: 0 0 18px; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; max-height: 50dvh; overflow-y: auto }
+.ask-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
+.ask-btns .btn { min-height: 40px }
+.btn.ask-danger { background: var(--red); border-color: var(--red); color: #fff }
+body.light .btn.ask-danger { color: #fff }
+
+/* ── Klikbare cijfers en foto toevoegen ── */
+button.dash-card { font: inherit; color: inherit; cursor: pointer; width: 100% }
+button.dash-card:hover:not(:disabled), button.dash-card:focus-visible { border-color: var(--acc) }
+button.dash-card:disabled { cursor: default }
+.dc-link { background: none; border: 0; padding: 4px 8px; font: inherit; color: var(--acc-text); cursor: pointer; text-decoration: underline }
+button.ph-add { border: 1px dashed var(--border); cursor: pointer; font: inherit; padding: 0 }
+button.ph-add:hover { border-color: var(--acc) }
+body.readonly button.ph-add { pointer-events: none }
+button.dash-card:not(:disabled) .dc-lbl::after, .dc-link::after { content: ' ›' }
+
+/* ── Staande tablet: werkbalk op één regel ── */
+@media (min-width: 641px) and (max-width: 900px) {
+  .toolbar { gap: 6px; padding: 8px 10px; flex-wrap: nowrap }
+  .toolbar .btn { padding-left: 9px; padding-right: 9px; white-space: nowrap }
+  .toolbar-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+}
+
+/* ── Liggende telefoon: zo veel mogelijk hoogte voor de inhoud ── */
+@media (min-width: 641px) and (max-height: 500px) {
+  .toolbar { padding-top: 4px; padding-bottom: 4px }
+  .chips { padding-top: 3px; padding-bottom: 3px }
+  body:not(.detail-open) #recentBar, #recentBar { display: none !important }
+  thead th { padding-top: 5px; padding-bottom: 5px }
+  tbody td { padding-top: 4px; padding-bottom: 4px }
+  /* detailpaneel als één geheel laten scrollen */
+  .detail { overflow-y: auto }
+  .detail > * { flex: none !important }
+  .detail .dtabs { position: sticky; top: 0; background: var(--surf); z-index: 2 }
+  .detail .dbody { overflow: visible }
+  .dhdr { padding-top: 8px; padding-bottom: 8px }
+  .dash-card { padding: 8px }
+  .dash-card .dc-val { font-size: 22px }
 }

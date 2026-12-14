@@ -19,19 +19,20 @@
   <script src="/vendor/qrcode-generator.js"></script>
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/util.css">
 </head>
 
 <body>
   <header>
     <div class="logo">HB <span>Inventaris</span></div>
-    <div class="sw" style="position:relative">
+    <div class="u-pos-relative sw">
       <span class="si">⌕</span>
-      <input type="text" id="srch" placeholder="Zoek naam, IPN, leverancier... ( / )" autocomplete="off">
-      <button onclick="openAdvSearch()" title="Geavanceerd zoeken" id="advSearchBtn"
-        style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;padding:0 6px;position:absolute;right:2px;top:50%;transform:translateY(-50%);transition:color .15s"
+      <input type="text" aria-label="Zoeken" id="srch" placeholder="Zoek naam, IPN, leverancier... ( / )" autocomplete="off">
+      <button class="u-bd-none u-c-text3 u-cur-pointer u-fs-13px u-p-0-6px u-pos-absolute u-right-2px u-top-50pct u-transform-translateY-50pct u-transition-color-_15s" onclick="openAdvSearch()" title="Geavanceerd zoeken" id="advSearchBtn"
+        style="background:none"
         onmouseover="this.style.color='var(--acc)'" onmouseout="this.style.color='var(--text3)'">⚙</button>
-      <div id="srchHistory"
-        style="display:none;position:fixed;background:var(--surf);border:1px solid var(--border);border-radius:var(--r);z-index:500;box-shadow:0 4px 16px rgba(0,0,0,.3);max-height:200px;overflow-y:auto;min-width:200px">
+      <div class="u-pos-fixed u-bd-1px-solid-border u-br-r u-z-index-500 u-box-shadow-0-4px-16px-rgba-0-0-0-_3 u-maxh-200px u-overflow-y-auto u-minw-200px" id="srchHistory"
+        style="display:none;background:var(--surf)">
       </div>
     </div>
     <div class="hdr-r">
@@ -41,30 +42,30 @@
       </div>
       <!-- Oude badges blijven (verborgen) bestaan zodat bestaande code ze kan blijven bijwerken -->
       <div id="legacyBadges" hidden>
-      <button id="warnBtn" onclick="showLowStock()"
-        style="display:none;background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:4px"
+      <button class="u-bd-none u-cur-pointer u-p-4px-6px u-br-4px" id="warnBtn" onclick="showLowStock()"
+        style="display:none;background:none"
         title="Lage voorraad">
-        <span style="background:var(--red);color:#fff;border-radius:10px;padding:2px 7px;font-size:11px;font-weight:700"
+        <span class="u-c-fff u-br-10px u-p-2px-7px u-fs-11px u-fw-700" style="background:var(--red)"
           id="warnBadge">0 laag</span>
       </button>
-      <button id="expiryBtn" onclick="showExpiryList()"
-        style="display:none;background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:4px"
+      <button class="u-bd-none u-cur-pointer u-p-4px-6px u-br-4px" id="expiryBtn" onclick="showExpiryList()"
+        style="display:none;background:none"
         title="Verloopdatums">
-        <span
-          style="background:var(--orange);color:#fff;border-radius:10px;padding:2px 7px;font-size:11px;font-weight:700"
+        <span class="u-c-fff u-br-10px u-p-2px-7px u-fs-11px u-fw-700"
+          style="background:var(--orange)"
           id="expiryBadge">⏰ 0</span>
       </button>
-      <button id="zeroStockBtn" onclick="toggleZeroStock()" title="Toon lege vakken (voorraad = 0)"
-        style="background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:4px">
-        <span
-          style="background:var(--surf2);border:1px solid var(--border);color:var(--text2);border-radius:10px;padding:2px 7px;font-size:11px;font-weight:700"
+      <button class="u-bd-none u-cur-pointer u-p-4px-6px u-br-4px" id="zeroStockBtn" onclick="toggleZeroStock()" title="Toon lege vakken (voorraad = 0)"
+        style="background:none">
+        <span class="u-bd-1px-solid-border u-c-text2 u-br-10px u-p-2px-7px u-fs-11px u-fw-700"
+          style="background:var(--surf2)"
           id="zeroStockBadge">∅ leeg</span>
       </button>
-      <button id="suggestBtn" onclick="openSuggestions()"
-        style="display:none;background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:4px"
+      <button class="u-bd-none u-cur-pointer u-p-4px-6px u-br-4px" id="suggestBtn" onclick="openSuggestions()"
+        style="display:none;background:none"
         title="Suggesties">
-        <span
-          style="background:var(--acc2);color:#fff;border-radius:10px;padding:2px 7px;font-size:11px;font-weight:700"
+        <span class="u-c-fff u-br-10px u-p-2px-7px u-fs-11px u-fw-700"
+          style="background:var(--acc2)"
           id="suggestBadge">💡</span>
       </button>
       </div>
@@ -75,15 +76,15 @@
         </button>
         <div class="alert-pop" id="alertPop" hidden></div>
       </div>
-      <button onclick="toggleTheme()" id="themeBtn" title="Licht/donker wisselen"
-        style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:4px 6px;border-radius:4px">☀️</button>
+      <button class="u-bd-none u-c-text3 u-cur-pointer u-fs-16px u-p-4px-6px u-br-4px" onclick="toggleTheme()" id="themeBtn" title="Licht/donker wisselen"
+        style="background:none">☀️</button>
 
       <span class="ver" hidden>v3.9.2</span>
     </div>
   </header>
 
   <!-- Mobile menu bottom sheet (inhoud komt uit buildMenus()) -->
-  <div id="moreSheet" style="display:none;position:fixed;inset:0;z-index:400" onclick="closeMoreMenu()">
+  <div class="u-pos-fixed u-inset-0 u-z-index-400" id="moreSheet" style="display:none" onclick="closeMoreMenu()">
     <div class="mm-sheet mm" id="moreSheetPanel" onclick="event.stopPropagation()"></div>
   </div>
 
@@ -93,21 +94,34 @@
     <aside id="sidebar"></aside>
     <main>
       <div class="toolbar">
-        <span class="toolbar-title"><b id="vTitle">Alle onderdelen</b></span>
-        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-left:auto">
+        <span class="toolbar-title"><b id="vTitle">Alle onderdelen</b> <span id="vCount" class="v-count"></span></span>
+        <select id="mobSort" class="mob-sort" aria-label="Sorteren" onchange="setSort(this.value)">
+          <option value="name:1">Naam A–Z</option>
+          <option value="stock:1">Voorraad laag–hoog</option>
+          <option value="stock:0">Voorraad hoog–laag</option>
+          <option value="location:1">Locatie</option>
+          <option value="category:1">Categorie</option>
+        </select>
+        <div class="u-gap-4px u-ai-center u-fwr-wrap u-ml-auto" style="display:flex">
           <button class="btn sec toolbar-mob-hide" onclick="openDashboard()">📊 Dashboard</button>
           <button class="btn sec toolbar-mob-hide" onclick="openOrderList()">📋 Bestellen</button>
-          <button class="btn sec toolbar-mob-hide" id="archiveToggleBtn" onclick="toggleArchived()"
-            style="font-size:11px">📦 Archief</button>
-          <div style="position:relative" id="moreMenuWrap">
-            <button class="btn sec" onclick="toggleMoreMenu()" style="font-size:16px;padding:6px 10px">☰</button>
+          <button class="u-fs-11px btn sec toolbar-mob-hide" id="archiveToggleBtn" onclick="toggleArchived()"
+           >📦 Archief</button>
+          <div class="u-pos-relative" id="moreMenuWrap">
+            <button class="u-fs-16px u-p-6px-10px btn sec toolbar-menu-btn" onclick="toggleMoreMenu()" aria-label="Menu">☰</button>
             <!-- Desktop dropdown (inhoud komt uit buildMenus()) -->
             <div id="moreMenuDesktop" class="mm-drop mm" style="display:none"></div>
           </div>
-          <button class="btn" onclick="openAdd()">+ Nieuw</button>
+          <button class="btn toolbar-new" onclick="openAdd()">+ Nieuw</button>
         </div>
       </div>
+      <div class="subbar">
       <div id="chipBar" class="chips" style="display:none" role="group" aria-label="Snelfilters"></div>
+      <div class="u-p-5px-16px u-bdb-1px-solid-border u-ai-center u-gap-6px u-fwr-nowrap u-overflow-x-auto u--webkit-overflow-scrolling-touch u-fs-11px" id="recentBar"
+        style="display:flex;background:var(--surf2)">
+      </div>
+      <!-- Desktop table -->
+      </div>
       <div id="bulkBar" class="bulkbar" style="display:none">
         <span class="bb-count"><b id="bulkCount"></b><span class="bb-txt">geselecteerd</span></span>
         <button class="abtn" onclick="bulkSetLocation()" title="Locatie wijzigen">📍 <span>Locatie</span></button>
@@ -116,24 +130,20 @@
         <button class="abtn" aria-haspopup="menu" aria-expanded="false" onclick="bulkMore(event)" title="Meer acties">⋯ <span>Meer</span></button>
         <button class="abtn bb-clear" onclick="clearSelection()" title="Selectie wissen" aria-label="Selectie wissen">✕</button>
       </div>
-      <div id="recentBar"
-        style="display:none;padding:5px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--surf2);font-size:11px">
-      </div>
-      <!-- Desktop table -->
       <div class="tw">
         <table>
           <thead>
             <tr>
-              <th style="width:32px"><input type="checkbox" id="selectAll" onclick="toggleSelectAll(this)"
-                  style="cursor:pointer"></th>
-              <th data-col="img" style="width:46px"></th>
+              <th class="u-w-32px"><input class="u-cur-pointer" type="checkbox" aria-label="Alles selecteren" id="selectAll" onclick="toggleSelectAll(this)"
+                 ></th>
+              <th class="u-w-46px" data-col="img"></th>
               <th data-col="name" onclick="sb('name')">Naam</th>
               <th data-col="IPN" onclick="sb('IPN')" class="hide-sm">IPN</th>
               <th data-col="cat" onclick="sb('category')" class="hide-sm">Categorie</th>
               <th data-col="loc" onclick="sb('location')">Locatie</th>
-              <th data-col="price" onclick="sb('price')" style="text-align:right" class="hide-sm">Prijs</th>
-              <th data-col="stock" onclick="sb('stock')" style="text-align:right">Voorraad</th>
-              <th data-col="modified" onclick="sb('modified')" class="hide-sm" style="text-align:right;font-size:10px;color:var(--text3)"
+              <th data-col="price" onclick="sb('price')" class="u-ta-right hide-sm">Prijs</th>
+              <th class="u-ta-right" data-col="stock" onclick="sb('stock')">Voorraad</th>
+              <th data-col="modified" onclick="sb('modified')" class="u-ta-right u-fs-11px u-c-text3 hide-sm"
                 title="Sorteer op laatste wijziging">Gewijzigd</th>
               <th></th>
             </tr>
@@ -152,10 +162,10 @@
 
   <!-- Mobile bottom nav -->
   <nav class="mob-nav">
-    <button onclick="toggleSidebar()" id="navCats"><span class="ico">☰</span>Categorieën</button>
-    <button onclick="openAdd()"><span class="ico">＋</span>Toevoegen</button>
-    <button onclick="openScanOvl()" id="navScan"><span class="ico">📷</span>Scan</button>
+    <button onclick="toggleSidebar()" id="navCats"><span class="ico">🗂</span>Categorieën</button>
     <button onclick="openLocModal()"><span class="ico">📍</span>Locaties</button>
+    <button class="nav-add" onclick="openAdd()"><span class="ico">＋</span>Toevoegen</button>
+    <button onclick="openScanOvl()" id="navScan"><span class="ico">📷</span>Scan</button>
     <button onclick="toggleMoreMenu()" id="navMenu"><span class="ico">⋯</span>Menu</button>
   </nav>
 
@@ -164,7 +174,7 @@
     <div class="dhdr">
       <div class="dht">
         <div id="dImgW"></div>
-        <div style="flex:1;min-width:0">
+        <div class="u-fx-1 u-minw-0">
           <h2 id="dName">—</h2>
           <p id="dDesc">—</p>
           <div class="dmeta" id="dMeta"></div>
@@ -181,22 +191,22 @@
         <div id="dBar" class="dbar"></div>
         <div id="dMin" class="dmin"></div>
       </div>
-      <div class="adj" style="flex:1;padding:0;border:none;background:none;margin-left:8px">
+      <div class="u-fx-1 u-p-0 u-bd-none u-bg-none u-ml-8px adj">
         <button onclick="adjStock(-1)">−</button>
-        <input type="number" id="adjV" value="1" min="0" style="max-width:60px">
+        <input class="u-maxw-60px" type="number" id="adjV" value="1" min="0">
         <button onclick="adjStock(1)" aria-label="Bijboeken">+</button>
-        <button class="btn" onclick="setStock()" style="font-size:12px;padding:5px 10px;white-space:nowrap">Stel
+        <button class="u-fs-12px u-p-5px-10px u-ws-nowrap btn" onclick="setStock()">Stel
           in</button>
       </div>
       <button class="dpricetoggle" id="adjPriceToggle" onclick="toggleAdjPrice()" aria-expanded="false">＋ Bij bijboeken inkoopprijs invullen</button>
-      <div id="adjPriceRow"
-        style="display:none;align-items:center;gap:6px;padding:5px 12px;background:var(--surf2);border-top:1px solid var(--border);font-size:12px">
-        <span style="color:var(--text2)">Inkoopprijs:</span>
-        <span style="color:var(--text3);font-size:11px">&euro;</span>
-        <input type="number" id="adjPrice" min="0" step="0.01" placeholder="0.00"
-          style="width:72px;background:var(--surf);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;padding:3px 6px;outline:none">
-        <span style="color:var(--text3);font-size:11px">/st</span>
-        <span id="adjPriceSugg" style="color:var(--text3);font-size:11px"></span>
+      <div class="u-ai-center u-gap-6px u-p-5px-12px u-bdt-1px-solid-border u-fs-12px" id="adjPriceRow"
+        style="display:none;background:var(--surf2)">
+        <span class="u-c-text2">Inkoopprijs:</span>
+        <span class="u-c-text3 u-fs-11px">&euro;</span>
+        <input class="u-w-72px u-bd-1px-solid-border u-br-4px u-c-text u-fs-12px u-p-3px-6px u-outline-none" type="number" id="adjPrice" min="0" step="0.01" placeholder="0.00"
+          style="background:var(--surf)">
+        <span class="u-c-text3 u-fs-11px">/st</span>
+        <span class="u-c-text3 u-fs-11px" id="adjPriceSugg"></span>
       </div>
     </div>
     <!-- Tabs -->
@@ -214,37 +224,37 @@
     </div>
     <!-- Related parts pane -->
     <div class="dpane" id="pane-related">
-      <div style="padding:14px 16px;flex:1;overflow-y:auto" id="relatedBody"></div>
+      <div class="u-p-14px-16px u-fx-1 u-overflow-y-auto" id="relatedBody"></div>
     </div>
     <!-- Notes pane -->
     <div class="dpane" id="pane-notes">
-      <div style="padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:10px">
+      <div class="u-p-14px-16px u-fx-1 u-fd-column u-gap-10px" style="display:flex">
         <textarea class="notes-area" id="notesArea" placeholder="Notities, opmerkingen, inkoopinfo..."></textarea>
-        <button class="btn" onclick="saveNotes()" style="width:100%;font-size:12px">Notities opslaan</button>
+        <button class="u-w-100pct u-fs-12px btn" onclick="saveNotes()">Notities opslaan</button>
       </div>
     </div>
     <!-- Datasheets pane -->
     <div class="dpane" id="pane-docs">
-      <div style="padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:10px;overflow-y:auto">
+      <div class="u-p-14px-16px u-fx-1 u-fd-column u-gap-10px u-overflow-y-auto" style="display:flex">
         <!-- Search online -->
-        <div style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px">
-          <div
-            style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:8px">
+        <div class="u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-10px-12px">
+          <div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2 u-mb-8px"
+           >
             🌐 Datasheet zoeken</div>
-          <div style="display:flex;gap:6px">
-            <input type="text" id="dsQuery" placeholder="Naam of IPN..."
-              style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:5px 8px;outline:none"
+          <div class="u-gap-6px" style="display:flex">
+            <input class="u-fx-1 u-bd-1px-solid-border u-br-4px u-c-text u-ff-mono u-fs-12px u-p-5px-8px u-outline-none" type="text" id="dsQuery" placeholder="Naam of IPN..."
+              style="background:var(--bg)"
               onkeydown="if(event.key==='Enter')searchDatasheets()">
-            <button class="btn" onclick="searchDatasheets()" style="font-size:12px;padding:5px 10px">Zoek</button>
+            <button class="u-fs-12px u-p-5px-10px btn" onclick="searchDatasheets()">Zoek</button>
           </div>
-          <div id="dsResults" style="margin-top:8px"></div>
+          <div class="u-mt-8px" id="dsResults"></div>
         </div>
         <!-- Upload -->
-        <label
-          style="display:flex;align-items:center;gap:8px;background:var(--surf2);border:2px dashed var(--border);border-radius:var(--r);padding:12px;cursor:pointer;transition:border-color .15s"
+        <label class="u-ai-center u-gap-8px u-bg-surf2 u-bd-2px-dashed-border u-br-r u-p-12px u-cur-pointer u-transition-border-color-_15s"
+          style="display:flex"
           onmouseover="this.style.borderColor='var(--acc)'" onmouseout="this.style.borderColor='var(--border)'">
-          <span style="font-size:20px">📎</span>
-          <span style="font-size:12px;color:var(--text2)">PDF uploaden</span>
+          <span class="u-fs-20px">📎</span>
+          <span class="u-fs-12px u-c-text2">PDF uploaden</span>
           <input type="file" accept=".pdf" style="display:none" onchange="uploadPdf(this)">
         </label>
         <div id="pdfList"></div>
@@ -252,37 +262,37 @@
     </div>
     <!-- History pane -->
     <div class="dpane" id="pane-hist">
-      <div style="padding:14px 16px;flex:1;overflow-y:auto" id="histList">
-        <div style="text-align:center;padding:20px;color:var(--text3);font-size:12px"><i class="spin">⟳</i> Laden…</div>
+      <div class="u-p-14px-16px u-fx-1 u-overflow-y-auto" id="histList">
+        <div class="u-ta-center u-p-20px u-c-text3 u-fs-12px"><i class="spin">⟳</i> Laden…</div>
       </div>
     </div>
     <!-- QR/Barcode scanner pane -->
     <div class="dpane" id="pane-qr">
-      <div style="padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:10px">
+      <div class="u-p-14px-16px u-fx-1 u-fd-column u-gap-10px" style="display:flex">
         <!-- Scan mode selector -->
-        <div
-          style="display:flex;gap:6px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:4px">
-          <button id="scanModeFind" onclick="setScanMode('find')"
-            style="flex:1;background:var(--acc);color:#000;border:none;border-radius:4px;font-size:12px;font-weight:600;padding:5px;cursor:pointer">🔍
+        <div class="u-gap-6px u-bg-surf2 u-bd-1px-solid-border u-br-r u-p-4px"
+          style="display:flex">
+          <button class="u-fx-1 u-c-000 u-bd-none u-br-4px u-fs-12px u-fw-600 u-p-5px u-cur-pointer" id="scanModeFind" onclick="setScanMode('find')"
+            style="background:var(--acc)">🔍
             Zoeken</button>
-          <button id="scanModeIn" onclick="setScanMode('in')"
-            style="flex:1;background:none;border:none;border-radius:4px;font-size:12px;color:var(--text2);padding:5px;cursor:pointer">+1
+          <button class="u-fx-1 u-bd-none u-br-4px u-fs-12px u-c-text2 u-p-5px u-cur-pointer" id="scanModeIn" onclick="setScanMode('in')"
+            style="background:none">+1
             Inboeken</button>
-          <button id="scanModeOut" onclick="setScanMode('out')"
-            style="flex:1;background:none;border:none;border-radius:4px;font-size:12px;color:var(--text2);padding:5px;cursor:pointer">−1
+          <button class="u-fx-1 u-bd-none u-br-4px u-fs-12px u-c-text2 u-p-5px u-cur-pointer" id="scanModeOut" onclick="setScanMode('out')"
+            style="background:none">−1
             Uitboeken</button>
         </div>
-        <p id="scanModeDesc" style="font-size:12px;color:var(--text2);margin:0">Scan een QR-code of barcode om een
+        <p class="u-fs-12px u-c-text2 u-m-0" id="scanModeDesc">Scan een QR-code of barcode om een
           onderdeel te vinden.</p>
         <video id="qrVideo" class="qr-video" autoplay playsinline muted></video>
         <canvas id="qrCanvas" style="display:none"></canvas>
         <div id="qrResult" class="qr-result" style="display:none"></div>
-        <div style="display:flex;gap:8px">
-          <button class="btn" id="qrStartBtn" onclick="startScan()" style="flex:1;font-size:12px">▶ Camera
+        <div class="u-gap-8px" style="display:flex">
+          <button class="u-fx-1 u-fs-12px btn" id="qrStartBtn" onclick="startScan()">▶ Camera
             starten</button>
-          <button class="btn sec" onclick="stopScan()" style="flex:1;font-size:12px">■ Stoppen</button>
+          <button class="u-fx-1 u-fs-12px btn sec" onclick="stopScan()">■ Stoppen</button>
         </div>
-        <div id="scanLog" style="font-size:11px;color:var(--text3);max-height:80px;overflow-y:auto"></div>
+        <div class="u-fs-11px u-c-text3 u-maxh-80px u-overflow-y-auto" id="scanLog"></div>
       </div>
     </div>
   </div>
@@ -318,11 +328,11 @@
 
   <!-- Part modal -->
   <div class="overlay" id="pOvl">
-    <div class="modal" style="width:560px">
+    <div class="u-w-560px modal">
       <div class="mhdr">
         <h3 id="pTitle">Nieuw onderdeel</h3><button class="xcls" onclick="closePartSafe()">✕</button>
       </div>
-      <div class="mbdy" style="padding:0">
+      <div class="u-p-0 mbdy">
         <input type="hidden" id="peId">
         <input type="hidden" id="peImg">
         <input type="hidden" id="peImgOld">
@@ -332,45 +342,45 @@
           <div class="pe-section-title">Basis</div>
 
           <!-- Naam + afbeelding naast elkaar -->
-          <div style="display:flex;gap:12px;align-items:flex-start">
+          <div class="u-gap-12px u-ai-flex-start" style="display:flex">
             <!-- Afbeelding klein -->
-            <div style="flex-shrink:0">
-              <div id="iPrev" onclick="document.getElementById('imgFile').click()"
-                style="width:72px;height:72px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative">
-                <div id="iPreviewInner" style="display:flex;flex-direction:column;align-items:center;gap:2px"><span
-                    style="font-size:22px">🖼</span><span style="font-size:9px;color:var(--text3)">Foto</span></div>
+            <div class="u-fsh-0">
+              <div class="u-w-72px u-h-72px u-bd-1px-solid-border u-br-r u-ai-center u-jc-center u-cur-pointer u-ov-hidden u-pos-relative" id="iPrev" onclick="document.getElementById('imgFile').click()"
+                style="background:var(--surf2);display:flex">
+                <div class="u-fd-column u-ai-center u-gap-2px" id="iPreviewInner" style="display:flex"><span
+                    class="u-fs-24px imgph">🖼</span><span class="u-fs-11px u-c-text3">Foto</span></div>
               </div>
               <input type="file" id="imgFile" accept="image/*" style="display:none" onchange="handleImg(this)">
               <input type="file" id="imgCamera" accept="image/*" capture="environment" style="display:none"
                 onchange="handleImg(this)">
-              <div style="display:flex;gap:4px;margin-top:4px">
-                <button type="button" onclick="openMediaPicker()"
-                  style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:4px;color:var(--text2);font-size:10px;padding:3px 4px;cursor:pointer">Media</button>
-                <button type="button" onclick="document.getElementById('imgCamera').click()"
+              <div class="u-gap-4px u-mt-4px" style="display:flex">
+                <button class="u-fx-1 u-bg-surf2 u-bd-1px-solid-border u-br-4px u-c-text2 u-fs-11px u-p-3px-4px u-cur-pointer" type="button" onclick="openMediaPicker()"
+                 >Media</button>
+                <button class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-c-text2 u-fs-12px u-p-3px-5px u-cur-pointer" type="button" onclick="document.getElementById('imgCamera').click()"
                   title="Foto maken met camera"
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;color:var(--text2);font-size:12px;padding:3px 5px;cursor:pointer">📷</button>
-                <button type="button" onclick="clearImg()" id="imgClearBtn"
-                  style="display:none;background:none;border:1px solid var(--red);border-radius:4px;color:var(--red);font-size:10px;padding:3px 6px;cursor:pointer">✕</button>
+                 >📷</button>
+                <button class="u-bd-1px-solid-red u-br-4px u-c-red u-fs-11px u-p-3px-6px u-cur-pointer" type="button" onclick="clearImg()" id="imgClearBtn"
+                  style="display:none;background:none">✕</button>
               </div>
             </div>
             <!-- Naam + beschrijving -->
-            <div style="flex:1;display:flex;flex-direction:column;gap:8px">
-              <div class="field" style="margin:0"><label>Naam *</label><input type="text" id="peName"
+            <div class="u-fx-1 u-fd-column u-gap-8px" style="display:flex">
+              <div class="u-m-0 field"><label for="peName">Naam *</label><input type="text" id="peName"
                   placeholder="bv. 10K Ohm 1/4 W"></div>
-              <div class="field" style="margin:0"><label>Beschrijving</label><input type="text" id="peDesc"
+              <div class="u-m-0 field"><label for="peDesc">Beschrijving</label><input type="text" id="peDesc"
                   placeholder="Korte omschrijving"></div>
-              <div style="display:flex;justify-content:flex-end">
-                <button type="button" class="abtn" onclick="openAiLookup()" style="font-size:11px">🤖 AI-lookup
+              <div class="u-jc-flex-end" style="display:flex">
+                <button type="button" class="u-fs-11px abtn" onclick="openAiLookup()">🤖 AI-lookup
                   specs</button>
               </div>
             </div>
           </div>
 
           <!-- IPN + Voorraad -->
-          <div class="frow" style="margin-top:10px">
-            <div class="field" style="margin:0"><label>IPN</label><input type="text" id="peIPN"
+          <div class="u-mt-10px frow">
+            <div class="u-m-0 field"><label for="peIPN">IPN</label><input type="text" id="peIPN"
                 placeholder="bv. IPN-0001"></div>
-            <div class="field" style="margin:0"><label>Voorraad</label><input type="number" id="peStock" value="0"
+            <div class="u-m-0 field"><label for="peStock">Voorraad</label><input type="number" id="peStock" value="0"
                 min="0"></div>
           </div>
         </div>
@@ -379,79 +389,80 @@
         <div class="pe-section">
           <div class="pe-section-title">Indeling</div>
           <div class="frow">
-            <div class="field" style="margin:0"><label>Categorie</label><select id="peCat"></select></div>
-            <div class="field" style="margin:0"><label>Locatie</label><select id="peLoc"></select></div>
+            <div class="u-m-0 field"><label for="peCat">Categorie</label><select id="peCat"></select></div>
+            <div class="u-m-0 field"><label for="peLoc">Locatie</label><select id="peLoc"></select></div>
           </div>
-          <div style="display:flex;justify-content:flex-end;margin-top:4px">
-            <button type="button" class="abtn" onclick="suggestCategory()" id="catSuggestBtn" style="font-size:11px">🤖
+          <div class="u-jc-flex-end u-mt-4px" style="display:flex">
+            <button type="button" class="u-fs-11px abtn" onclick="suggestCategory()" id="catSuggestBtn">🤖
               Suggereer categorie</button>
           </div>
-          <div id="catSuggestResult" style="font-size:11px;margin-top:2px"></div>
-          <div class="field" style="margin:8px 0 0">
-            <label style="display:flex;align-items:center;justify-content:space-between">
+          <div class="u-fs-11px u-mt-2px" id="catSuggestResult"></div>
+          <div class="u-m-8px-0-0 field">
+            <label class="u-ai-center u-jc-space-between" style="display:flex">
               <span>Extra locaties</span>
-              <button type="button" class="abtn" onclick="addExtraLocRow()" style="font-size:11px">+ Toevoegen</button>
+              <button type="button" class="u-fs-11px abtn" onclick="addExtraLocRow()">+ Toevoegen</button>
             </label>
-            <div id="extraLocRows" style="display:flex;flex-direction:column;gap:4px;margin-top:4px"></div>
+            <div class="u-fd-column u-gap-4px u-mt-4px" id="extraLocRows" style="display:flex"></div>
           </div>
         </div>
 
         <!-- Sectie: Leveranciers -->
         <div class="pe-section">
-          <div class="pe-section-title" style="display:flex;align-items:center;justify-content:space-between">
+          <div class="u-ai-center u-jc-space-between pe-section-title" style="display:flex">
             <span>Leveranciers</span>
-            <button type="button" class="abtn" onclick="addSuppRow()"
-              style="font-size:11px;text-transform:none;letter-spacing:0">+ Toevoegen</button>
+            <button type="button" class="u-fs-11px u-tt-none u-ls-0 abtn" onclick="addSuppRow()"
+             >+ Toevoegen</button>
           </div>
-          <div id="suppRows" style="display:flex;flex-direction:column;gap:6px"></div>
-          <div class="field" style="margin:8px 0 0"><label>Product link</label><input type="text" id="peLink"
+          <div class="u-fd-column u-gap-6px" id="suppRows" style="display:flex"></div>
+          <div class="u-m-8px-0-0 field"><label for="peLink">Product link</label><input type="text" id="peLink"
               placeholder="https://..."></div>
         </div>
 
         <!-- Sectie: Extra -->
         <div class="pe-section">
           <div class="pe-section-title">Extra</div>
-          <div class="field" style="margin:0 0 8px">
+          <div class="u-m-0-0-8px field">
             <label>Tags</label>
-            <div style="position:relative">
-              <div id="tagsInput"
-                style="display:flex;flex-wrap:wrap;gap:4px;min-height:34px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:5px 8px;cursor:text;align-items:center"
+            <div class="u-pos-relative">
+              <div class="u-fwr-wrap u-gap-4px u-minh-34px u-bd-1px-solid-border u-br-r u-p-5px-8px u-cur-text u-ai-center" id="tagsInput"
+                style="display:flex;background:var(--surf2)"
                 onclick="document.getElementById('tagEntry').focus()">
                 <div id="tagChips" style="display:contents"></div>
-                <input type="text" id="tagEntry" placeholder="Tag toevoegen..." autocomplete="off"
-                  style="background:none;border:none;outline:none;color:var(--text);font-size:12px;font-family:'Inter',sans-serif;min-width:80px;flex:1">
+                <input class="u-bd-none u-outline-none u-c-text u-fs-12px u-ff-Inter-sans-serif u-minw-80px u-fx-1" type="text" id="tagEntry" aria-label="Tag toevoegen" placeholder="Tag toevoegen..." autocomplete="off"
+                  style="background:none">
               </div>
-              <div id="tagSuggest"
-                style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--surf);border:1px solid var(--border);border-radius:var(--r);z-index:50;max-height:120px;overflow-y:auto;margin-top:2px">
+              <div class="u-pos-absolute u-left-0 u-right-0 u-top-100pct u-bd-1px-solid-border u-br-r u-z-index-50 u-maxh-120px u-overflow-y-auto u-mt-2px" id="tagSuggest"
+                style="display:none;background:var(--surf)">
               </div>
             </div>
-            <div style="font-size:10px;color:var(--text2);margin-top:3px">Enter of komma om toe te voegen</div>
+            <div class="u-fs-11px u-c-text2 u-mt-3px">Enter of komma om toe te voegen</div>
           </div>
-          <div class="field" style="margin:0 0 8px">
-            <label>Notities</label>
-            <textarea id="peNotes"
-              style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'Inter',sans-serif;font-size:13px;padding:7px 10px;outline:none;resize:vertical;min-height:60px;transition:border-color .15s;box-sizing:border-box"
+          <div class="u-m-0-0-8px field">
+            <label for="peNotes">Notities</label>
+            <textarea class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-ff-Inter-sans-serif u-fs-13px u-p-7px-10px u-outline-none u-resize-vertical u-minh-60px u-transition-border-color-_15s u-box-sizing-border-box" id="peNotes"
+              style="background:var(--surf2)"
               placeholder="Opmerkingen, inkoopinfo..."></textarea>
           </div>
           <div class="frow">
-            <div class="field" style="margin:0"><label>Min. voorraad</label><input type="number" id="peMin" value="0"
+            <div class="u-m-0 field"><label for="peMin">Min. voorraad</label><input type="number" id="peMin" value="0"
                 min="0"></div>
-            <div class="field" style="margin:0"><label>Verloopdatum</label><input type="date" id="peExpiry"
-                style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'Inter',sans-serif;font-size:13px;padding:10px 12px;outline:none"
+            <div class="u-m-0 field"><label for="peExpiry">Verloopdatum</label><input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-ff-Inter-sans-serif u-fs-13px u-p-10px-12px u-outline-none" type="date" id="peExpiry"
+                style="background:var(--bg)"
                 title="Optioneel — voor flux, batterijen, soldeertin etc."></div>
           </div>
-          <div class="field" style="margin:8px 0 0;display:flex;flex-direction:column;justify-content:flex-end">
-            <label
-              style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;cursor:pointer;font-weight:normal;padding-bottom:4px">
-              <input type="checkbox" id="peActive" checked style="width:16px;height:16px"> Onderdeel actief
+          <div class="u-m-8px-0-0 u-fd-column u-jc-flex-end field" style="display:flex">
+            <label class="u-ai-center u-gap-8px u-tt-none u-ls-0 u-fs-13px u-cur-pointer u-fw-normal u-pb-4px"
+              style="display:flex">
+              <input class="u-w-16px u-h-16px" type="checkbox" id="peActive" checked> Onderdeel actief
             </label>
           </div>
         </div>
 
       </div>
-      <div id="dupCheckResult" style="padding:0 16px;font-size:11px"></div>
+      <div class="u-p-0-16px u-fs-11px" id="dupCheckResult"></div>
       <div class="mftr">
-        <button class="btn sec" id="dupCheckBtn" onclick="checkAiDuplicate()" style="margin-right:auto">🔍
+        <div id="formWarn" class="form-warn" role="alert" style="display:none"></div>
+        <button class="u-mr-auto btn sec" id="dupCheckBtn" onclick="checkAiDuplicate()">🔍
           AI-duplicaatcheck</button>
         <button class="btn sec" onclick="closePartSafe()">Annuleer</button>
         <button class="btn" id="pSaveBtn" onclick="savePart()">Opslaan</button>
@@ -461,25 +472,25 @@
 
   <!-- AI Lookup Modal -->
   <div class="overlay" id="aiOvl">
-    <div class="modal" style="width:480px">
+    <div class="u-w-480px modal">
       <div class="mhdr">
         <h3>🤖 AI-lookup specificaties</h3><button class="xcls" onclick="closeAiLookup()">✕</button>
       </div>
       <div class="mbdy" id="aiBody">
-        <div class="field" style="margin:0 0 8px">
-          <label>Zoekterm (optioneel, overschrijft niets)</label>
+        <div class="u-m-0-0-8px field">
+          <label for="aiQuery">Zoekterm (optioneel, overschrijft niets)</label>
           <input type="text" id="aiQuery" placeholder="bv. LM317T of eigen omschrijving">
-          <div style="font-size:10px;color:var(--text2);margin-top:3px">Leeg laten om te zoeken op Naam/Link uit het
+          <div class="u-fs-11px u-c-text2 u-mt-3px">Leeg laten om te zoeken op Naam/Link uit het
             formulier hierboven (interne IPN wordt niet gebruikt).</div>
         </div>
-        <div style="display:flex;justify-content:space-between;gap:8px">
+        <div class="u-jc-space-between u-gap-8px" style="display:flex">
           <button type="button" class="btn sec" onclick="document.getElementById('aiPhotoFile').click()">📷 Herken via
             foto</button>
           <input type="file" id="aiPhotoFile" accept="image/*" capture="environment" style="display:none"
             onchange="handleAiPhoto(this)">
           <button class="btn" id="aiSearchBtn" onclick="runAiLookup()">🔍 Zoek met AI</button>
         </div>
-        <div id="aiResult" style="margin-top:14px"></div>
+        <div class="u-mt-14px" id="aiResult"></div>
       </div>
       <div class="mftr">
         <button class="btn sec" onclick="closeAiLookup()">Sluiten</button>
@@ -491,26 +502,26 @@
 
   <!-- Bulk AI Lookup Modal -->
   <div class="overlay" id="bulkAiOvl">
-    <div class="modal" style="width:640px;max-height:88vh;display:flex;flex-direction:column">
+    <div class="u-w-640px u-maxh-88vh u-fd-column modal" style="display:flex">
       <div class="mhdr">
         <h3>🤖 Bulk AI-lookup</h3><button class="xcls" onclick="closeBulkAiLookup()">✕</button>
       </div>
-      <div class="mbdy" style="overflow-y:auto;flex:1" id="bulkAiBody">
-        <p style="font-size:12px;color:var(--text2);margin:0 0 8px">
+      <div class="u-overflow-y-auto u-fx-1 mbdy" id="bulkAiBody">
+        <p class="u-fs-12px u-c-text2 u-m-0-0-8px">
           Onderstaande onderdelen lijken nog geen "Package:" in de beschrijving te hebben. Vink aan welke je wilt
           aanvullen — let op je dagelijkse Gemini-limiet, dus begin klein.
         </p>
-        <div style="display:flex;gap:8px;margin-bottom:8px">
-          <button type="button" class="abtn" onclick="bulkSelectAll(true)" style="font-size:11px">Alles aan</button>
-          <button type="button" class="abtn" onclick="bulkSelectAll(false)" style="font-size:11px">Alles uit</button>
-          <input type="text" id="bulkFilter" placeholder="Filter op naam…" oninput="renderBulkCandidates()"
-            style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:12px;padding:5px 8px">
+        <div class="u-gap-8px u-mb-8px" style="display:flex">
+          <button type="button" class="u-fs-11px abtn" onclick="bulkSelectAll(true)">Alles aan</button>
+          <button type="button" class="u-fs-11px abtn" onclick="bulkSelectAll(false)">Alles uit</button>
+          <input class="u-fx-1 u-bd-1px-solid-border u-br-r u-c-text u-fs-12px u-p-5px-8px" type="text" id="bulkFilter" placeholder="Filter op naam…" oninput="renderBulkCandidates()"
+            style="background:var(--surf2)">
         </div>
-        <div id="bulkCandidateList"
-          style="display:flex;flex-direction:column;gap:2px;max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r);padding:4px">
+        <div class="u-fd-column u-gap-2px u-maxh-240px u-overflow-y-auto u-bd-1px-solid-border u-br-r u-p-4px" id="bulkCandidateList"
+          style="display:flex">
         </div>
-        <div id="bulkProgress" style="font-size:12px;color:var(--text2);margin-top:10px"></div>
-        <div id="bulkResults" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
+        <div class="u-fs-12px u-c-text2 u-mt-10px" id="bulkProgress"></div>
+        <div class="u-fd-column u-gap-6px u-mt-10px" id="bulkResults" style="display:flex"></div>
       </div>
       <div class="mftr">
         <button class="btn sec" onclick="closeBulkAiLookup()">Sluiten</button>
@@ -524,7 +535,7 @@
 
   <!-- Replacement Suggestion Modal -->
   <div class="overlay" id="replOvl">
-    <div class="modal" style="width:480px">
+    <div class="u-w-480px modal">
       <div class="mhdr">
         <h3>🤖 Vervangingssuggesties</h3><button class="xcls"
           onclick="document.getElementById('replOvl').classList.remove('open')">✕</button>
@@ -538,22 +549,22 @@
 
   <!-- Build Entry Edit Modal -->
   <div class="overlay" id="beOvl">
-    <div class="modal" style="width:380px">
+    <div class="u-w-380px modal">
       <div class="mhdr">
         <h3>✎ Bouw bewerken</h3><button class="xcls"
           onclick="document.getElementById('beOvl').classList.remove('open')">✕</button>
       </div>
       <div class="mbdy">
         <div class="frow">
-          <div class="field" style="margin:0"><label>Datum</label><input type="date" id="beDate"></div>
-          <div class="field" style="margin:0"><label>Aantal</label><input type="number" id="beQty" min="1" step="1">
+          <div class="u-m-0 field"><label for="beDate">Datum</label><input type="date" id="beDate"></div>
+          <div class="u-m-0 field"><label for="beQty">Aantal</label><input type="number" id="beQty" min="1" step="1">
           </div>
         </div>
-        <div class="field" style="margin:8px 0 0"><label>Notitie</label><input type="text" id="beNote"
+        <div class="u-m-8px-0-0 field"><label for="beNote">Notitie</label><input type="text" id="beNote"
             placeholder="Optioneel"></div>
-        <div class="field" style="margin:8px 0 0"><label>Kosten €</label><input type="number" id="beCost" min="0"
+        <div class="u-m-8px-0-0 field"><label for="beCost">Kosten €</label><input type="number" id="beCost" min="0"
             step="0.01" placeholder="0.00"></div>
-        <div style="font-size:10px;color:var(--text3);margin-top:8px">Let op: dit past alleen de historie/financiën aan
+        <div class="u-fs-11px u-c-text3 u-mt-8px">Let op: dit past alleen de historie/financiën aan
           — de voorraad van onderdelen wordt niet automatisch teruggeboekt of aangepast.</div>
       </div>
       <div class="mftr">
@@ -565,52 +576,52 @@
 
   <!-- Dashboard Modal -->
   <div class="overlay" id="dashOvl">
-    <div class="modal" style="width:780px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden">
-      <div style="padding:14px 20px 0;border-bottom:1px solid var(--border);flex-shrink:0">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-          <h3 style="font-size:16px;font-weight:700">📊 Dashboard</h3>
+    <div class="u-w-780px u-maxh-92vh u-fd-column u-ov-hidden modal" style="display:flex">
+      <div class="u-p-14px-20px-0 u-bdb-1px-solid-border u-fsh-0">
+        <div class="u-ai-center u-jc-space-between u-mb-10px" style="display:flex">
+          <h3 class="u-fs-16px u-fw-700">📊 Dashboard</h3>
           <button class="xcls" onclick="closeDashboard()">✕</button>
         </div>
-        <div style="display:flex;gap:0" id="dashTabs">
+        <div class="u-gap-0" style="display:flex" id="dashTabs">
           <button onclick="switchDashTab('overzicht')" class="dash-tab active" id="dtab-overzicht">📦 Overzicht</button>
           <button onclick="switchDashTab('voorraad')" class="dash-tab" id="dtab-voorraad">📊 Voorraad</button>
           <button onclick="switchDashTab('projecten')" class="dash-tab" id="dtab-projecten">🔗 Projecten</button>
           <button onclick="switchDashTab('activiteit')" class="dash-tab" id="dtab-activiteit">📅 Activiteit</button>
         </div>
       </div>
-      <div style="overflow-y:auto;flex:1;padding:16px" id="dashBody"></div>
+      <div class="u-overflow-y-auto u-fx-1 u-p-16px" id="dashBody"></div>
     </div>
   </div>
 
   <!-- Order List Modal -->
   <div class="overlay" id="orderOvl">
-    <div class="modal" style="width:680px;max-height:88vh">
+    <div class="u-w-680px u-maxh-88vh modal">
       <div class="mhdr">
         <h3>📋 Bestellijst</h3>
-        <div style="display:flex;gap:8px;align-items:center">
-          <span id="orderCount" style="font-size:11px;color:var(--text2);font-family:'JetBrains Mono',monospace"></span>
-          <button class="btn sec" onclick="printOrderList()" style="font-size:11px;padding:4px 8px">🖨 Printen</button>
-          <button class="btn sec" onclick="exportOrderCSV()" style="font-size:11px;padding:4px 8px">⬇ CSV</button>
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <span class="u-fs-11px u-c-text2 u-ff-mono" id="orderCount"></span>
+          <button class="u-fs-11px u-p-4px-8px btn sec" onclick="printOrderList()">🖨 Printen</button>
+          <button class="u-fs-11px u-p-4px-8px btn sec" onclick="exportOrderCSV()">⬇ CSV</button>
           <button class="xcls" onclick="closeOrderList()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:0">
-        <div id="orderOpts"
-          style="padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surf2);font-size:12px;color:var(--text2)"></div>
-        <div id="orderBody" style="max-height:520px;overflow-y:auto"></div>
+      <div class="u-p-0 mbdy">
+        <div class="u-p-10px-16px u-bdb-1px-solid-border u-fs-12px u-c-text2" id="orderOpts"
+          style="background:var(--surf2)"></div>
+        <div class="u-maxh-520px u-overflow-y-auto" id="orderBody"></div>
       </div>
     </div>
   </div>
 
   <!-- Export Modal -->
   <div class="overlay" id="exportOvl">
-    <div class="modal" style="width:420px">
+    <div class="u-w-420px modal">
       <div class="mhdr">
         <h3>📤 Exporteren</h3><button class="xcls" onclick="closeExport()">✕</button>
       </div>
       <div class="mbdy">
         <div class="field">
-          <label>Wat exporteren</label>
+          <label for="exportWhat">Wat exporteren</label>
           <select id="exportWhat">
             <option value="all">Alle actieve onderdelen</option>
             <option value="filtered">Huidige weergave</option>
@@ -619,7 +630,7 @@
           </select>
         </div>
         <div class="field">
-          <label>Formaat</label>
+          <label for="exportFmt">Formaat</label>
           <select id="exportFmt">
             <option value="csv">CSV (Excel-compatibel)</option>
             <option value="json">JSON (backup)</option>
@@ -627,44 +638,44 @@
         </div>
         <div class="field">
           <label>Kolommen</label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px" id="exportCols">
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="name" checked style="width:auto"> Naam</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="desc" checked style="width:auto"> Beschrijving</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="IPN" checked style="width:auto"> IPN</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="stock" checked style="width:auto"> Voorraad</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="minStock" style="width:auto"> Min. voorraad</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="category" checked style="width:auto"> Categorie</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="location" checked style="width:auto"> Locatie</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="link" style="width:auto"> Link</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="notes" style="width:auto"> Notities</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="suppliers" style="width:auto"> Leveranciers</label>
-            <label
-              style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0"><input
-                type="checkbox" value="price" style="width:auto"> Prijs</label>
+          <div class="u-fwr-wrap u-gap-6px" style="display:flex" id="exportCols">
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="name" checked> Naam</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="desc" checked> Beschrijving</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="IPN" checked> IPN</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="stock" checked> Voorraad</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="minStock"> Min. voorraad</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="category" checked> Categorie</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="location" checked> Locatie</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="link"> Link</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="notes"> Notities</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="suppliers"> Leveranciers</label>
+            <label class="u-ai-center u-gap-4px u-fs-12px u-cur-pointer u-tt-none u-ls-0"
+              style="display:flex"><input class="u-w-auto"
+                type="checkbox" value="price"> Prijs</label>
           </div>
         </div>
-        <div id="exportPreview"
-          style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text3);max-height:80px;overflow:hidden;margin-bottom:4px">
+        <div class="u-bd-1px-solid-border u-br-r u-p-8px-10px u-ff-mono u-fs-11px u-c-text3 u-maxh-80px u-ov-hidden u-mb-4px" id="exportPreview"
+          style="background:var(--bg)">
         </div>
       </div>
       <div class="mftr">
@@ -676,15 +687,15 @@
 
   <!-- Purchase Orders Modal -->
   <div class="overlay" id="ordersOvl">
-    <div class="modal" style="width:760px;max-height:88vh">
+    <div class="u-w-760px u-maxh-88vh modal">
       <div class="mhdr">
-        <div style="display:flex;align-items:center;gap:8px">
-          <button class="xcls" id="ordersBack" onclick="ordersGoBack()" style="display:none;font-size:14px">←</button>
+        <div class="u-ai-center u-gap-8px" style="display:flex">
+          <button class="u-fs-14px xcls" id="ordersBack" onclick="ordersGoBack()" style="display:none">←</button>
           <h3 id="ordersTitle">📦 Inkooporders</h3>
         </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <select id="ordersFilter" onchange="renderOrdersList()"
-            style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text2);font-size:12px;padding:4px 8px;outline:none">
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <select class="u-bd-1px-solid-border u-br-r u-c-text2 u-fs-12px u-p-4px-8px u-outline-none" id="ordersFilter" onchange="renderOrdersList()"
+            style="background:var(--surf2)">
             <option value="open">Open orders</option>
             <option value="all">Alle orders</option>
             <option value="ontvangen">Ontvangen</option>
@@ -693,16 +704,16 @@
           <button class="xcls" onclick="closeOrdersModal()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:0">
-        <div id="ordersListView" style="max-height:560px;overflow-y:auto"></div>
-        <div id="ordersDetailView" style="display:none;max-height:560px;overflow-y:auto"></div>
+      <div class="u-p-0 mbdy">
+        <div class="u-maxh-560px u-overflow-y-auto" id="ordersListView"></div>
+        <div class="u-maxh-560px u-overflow-y-auto" id="ordersDetailView" style="display:none"></div>
       </div>
     </div>
   </div>
 
   <!-- Add/Edit Order Modal -->
   <div class="overlay" id="orderEditOvl">
-    <div class="modal" style="width:560px;max-height:88vh">
+    <div class="u-w-560px u-maxh-88vh modal">
       <div class="mhdr">
         <h3 id="orderEditTitle">Nieuwe inkooporder</h3><button class="xcls" onclick="closeOrderEdit()">✕</button>
       </div>
@@ -710,13 +721,13 @@
         <input type="hidden" id="oeId">
         <div class="frow">
           <div class="field">
-            <label>Leverancier</label>
+            <label for="oeSuppId">Leverancier</label>
             <select id="oeSuppId">
               <option value="">— geen leverancier —</option>
             </select>
           </div>
           <div class="field">
-            <label>Status</label>
+            <label for="oeStatus">Status</label>
             <select id="oeStatus">
               <option value="besteld">Besteld</option>
               <option value="onderweg">Onderweg</option>
@@ -726,27 +737,27 @@
           </div>
         </div>
         <div class="frow">
-          <div class="field"><label>Besteldatum</label><input type="date" id="oeOrderDate"></div>
-          <div class="field"><label>Verwachte levering</label><input type="date" id="oeExpectedDate"></div>
+          <div class="field"><label for="oeOrderDate">Besteldatum</label><input type="date" id="oeOrderDate"></div>
+          <div class="field"><label for="oeExpectedDate">Verwachte levering</label><input type="date" id="oeExpectedDate"></div>
         </div>
-        <div class="field"><label>Referentie / ordernummer</label><input type="text" id="oeReference"
+        <div class="field"><label for="oeReference">Referentie / ordernummer</label><input type="text" id="oeReference"
             placeholder="bv. AE-2024-001"></div>
         <div class="field">
           <label>Track & Trace</label>
-          <div style="display:flex;gap:6px">
-            <input type="text" id="oeTracking" placeholder="Track & trace URL of code" style="flex:1">
-            <button type="button" class="btn sec" onclick="openTracking()" style="font-size:12px;white-space:nowrap">📦
+          <div class="u-gap-6px" style="display:flex">
+            <input class="u-fx-1" type="text" id="oeTracking" aria-label="Track & trace" placeholder="Track & trace URL of code">
+            <button type="button" class="u-fs-12px u-ws-nowrap btn sec" onclick="openTracking()">📦
               Volgen</button>
           </div>
         </div>
-        <div class="field"><label>Notities</label><input type="text" id="oeNotes" placeholder="Optionele notitie"></div>
+        <div class="field"><label for="oeNotes">Notities</label><input type="text" id="oeNotes" placeholder="Optionele notitie"></div>
         <!-- Order items -->
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between">
+          <label class="u-ai-center u-jc-space-between" style="display:flex">
             <span>Onderdelen</span>
-            <button type="button" class="abtn" onclick="addOrderItem()" style="font-size:11px">+ Toevoegen</button>
+            <button type="button" class="u-fs-11px abtn" onclick="addOrderItem()">+ Toevoegen</button>
           </label>
-          <div id="orderItemRows" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+          <div class="u-fd-column u-gap-6px u-mt-6px" id="orderItemRows" style="display:flex"></div>
         </div>
       </div>
       <div class="mftr">
@@ -760,83 +771,83 @@
 
   <!-- Projects / BOM Modal -->
   <div class="overlay" id="projOvl">
-    <div class="modal" style="width:740px;max-height:88vh">
+    <div class="u-w-740px u-maxh-88vh modal">
       <div class="mhdr">
-        <div style="display:flex;align-items:center;gap:8px">
-          <button class="xcls" id="projBack" onclick="projGoBack()" style="display:none;font-size:14px">←</button>
+        <div class="u-ai-center u-gap-8px" style="display:flex">
+          <button class="u-fs-14px xcls" id="projBack" onclick="projGoBack()" style="display:none">←</button>
           <h3 id="projTitle">🔗 Projecten</h3>
         </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <button class="btn sec" onclick="openWinstAnalyse()" style="font-size:12px">📊 Winst</button>
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <button class="u-fs-12px btn sec" onclick="openWinstAnalyse()">📊 Winst</button>
           <button class="btn" id="projNewBtn" onclick="openAddProject()">+ Nieuw project</button>
           <button class="xcls" onclick="closeProjectsModal()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:0">
+      <div class="u-p-0 mbdy">
         <!-- Project list view -->
-        <div id="projListView" style="max-height:560px;overflow-y:auto"></div>
+        <div class="u-maxh-560px u-overflow-y-auto" id="projListView"></div>
         <!-- Project detail view -->
-        <div id="projDetailView" style="display:none;max-height:560px;overflow-y:auto"></div>
+        <div class="u-maxh-560px u-overflow-y-auto" id="projDetailView" style="display:none"></div>
       </div>
     </div>
   </div>
 
   <!-- Add/Edit Project Modal -->
   <div class="overlay" id="projEditOvl">
-    <div class="modal" style="width:480px">
+    <div class="u-w-480px modal">
       <div class="mhdr">
         <h3 id="projEditTitle">Nieuw project</h3><button class="xcls" onclick="closeProjEdit()">✕</button>
       </div>
-      <div class="mbdy" style="padding:0">
+      <div class="u-p-0 mbdy">
         <input type="hidden" id="projEditId">
         <div class="pe-section">
           <div class="pe-section-title">Basis</div>
-          <div class="field" style="margin:0 0 10px"><label>Naam *</label><input type="text" id="projEditName"
+          <div class="u-m-0-0-10px field"><label for="projEditName">Naam *</label><input type="text" id="projEditName"
               placeholder="bv. Smart Plant Sensor"></div>
-          <div class="field" style="margin:0 0 10px"><label>Versie</label><input type="text" id="projEditVersion"
+          <div class="u-m-0-0-10px field"><label for="projEditVersion">Versie</label><input type="text" id="projEditVersion"
               placeholder="bv. v1.0, NPN variant, met behuizing"></div>
-          <div class="field" style="margin:0"><label>Beschrijving</label><input type="text" id="projEditDesc"
+          <div class="u-m-0 field"><label for="projEditDesc">Beschrijving</label><input type="text" id="projEditDesc"
               placeholder="Optionele omschrijving"></div>
         </div>
         <div class="pe-section">
           <div class="pe-section-title">Planning</div>
           <div class="frow">
-            <div class="field" style="margin:0"><label>Status</label>
+            <div class="u-m-0 field"><label for="projEditStatus">Status</label>
               <select id="projEditStatus">
                 <option value="actief">Actief</option>
                 <option value="klaar">Klaar</option>
                 <option value="gepauzeerd">Gepauzeerd</option>
               </select>
             </div>
-            <div class="field" style="margin:0"><label>Deadline</label><input type="date" id="projEditDeadline"></div>
+            <div class="u-m-0 field"><label for="projEditDeadline">Deadline</label><input type="date" id="projEditDeadline"></div>
           </div>
         </div>
         <div class="pe-section">
           <div class="pe-section-title">Financieel</div>
           <div class="frow">
-            <div class="field" style="margin:0 0 8px"><label>Inkoopprijs (auto)</label><input type="number"
+            <div class="u-m-0-0-8px field"><label for="projEditMargin">Inkoopprijs (auto)</label><input type="number"
                 id="projEditMargin" value="0" min="0" max="999" placeholder="0" style="background:var(--surf2)" readonly
                 title="Automatisch berekend uit onderdelen"></div>
-            <div class="field" style="margin:0 0 8px"><label>Verkoopprijs € p/st</label><input type="number"
+            <div class="u-m-0-0-8px field"><label for="projEditSellPrice">Verkoopprijs € p/st</label><input type="number"
                 id="projEditSellPrice" value="" min="0" step="0.01" placeholder="0.00"></div>
           </div>
           <div class="frow">
-            <div class="field" style="margin:0"><label>Marge %</label><input type="number" id="projEditMarginPct"
+            <div class="u-m-0 field"><label for="projEditMarginPct">Marge %</label><input type="number" id="projEditMarginPct"
                 value="0" min="0" max="999" placeholder="0"></div>
-            <div class="field" style="margin:0"><label>Aantal te bouwen</label><input type="number" id="projEditQty"
+            <div class="u-m-0 field"><label for="projEditQty">Aantal te bouwen</label><input type="number" id="projEditQty"
                 value="1" min="1" placeholder="1"></div>
           </div>
           <div class="frow">
-            <div class="field" style="margin:0"><label>Uurloon € (arbeid)</label><input type="number"
+            <div class="u-m-0 field"><label for="projEditUurloon">Uurloon € (arbeid)</label><input type="number"
                 id="projEditUurloon" value="" min="0" step="0.5" placeholder="bv. 25.00"
                 title="Uurtarief voor arbeidskosten"></div>
-            <div class="field" style="margin:0"><label>Geschatte uren p/st</label><input type="number" id="projEditUren"
+            <div class="u-m-0 field"><label for="projEditUren">Geschatte uren p/st</label><input type="number" id="projEditUren"
                 value="" min="0" step="0.25" placeholder="bv. 0.5" title="Verwachte bouwtijd per stuk"></div>
           </div>
         </div>
         <div class="pe-section">
           <div class="pe-section-title">Tags</div>
-          <div id="projTagsWrap" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+          <div class="u-fwr-wrap u-gap-6px" id="projTagsWrap" style="display:flex"></div>
         </div>
       </div>
       <div class="mftr">
@@ -850,61 +861,61 @@
 
   <!-- History Modal -->
   <div class="overlay" id="histOvl">
-    <div class="modal" style="width:600px;max-height:85vh">
+    <div class="u-w-600px u-maxh-85vh modal">
       <div class="mhdr">
         <h3>📜 Voorraadgeschiedenis</h3>
-        <div style="display:flex;gap:8px;align-items:center">
-          <input type="text" id="histSrch" placeholder="Zoek onderdeel..." oninput="renderHistModal()"
-            style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;padding:5px 8px;outline:none;width:160px">
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <input class="u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-12px u-p-5px-8px u-outline-none u-w-160px" type="text" id="histSrch" placeholder="Zoek onderdeel..." oninput="renderHistModal()"
+            style="background:var(--surf2)">
           <button class="xcls" onclick="closeHistModal()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:0">
-        <div id="histModalList" style="max-height:520px;overflow-y:auto"></div>
+      <div class="u-p-0 mbdy">
+        <div class="u-maxh-520px u-overflow-y-auto" id="histModalList"></div>
       </div>
     </div>
   </div>
 
   <!-- Suppliers Modal -->
   <div class="overlay" id="suppOvl">
-    <div class="modal" style="width:560px">
+    <div class="u-w-560px modal">
       <div class="mhdr">
         <h3>🏪 Leveranciers beheren</h3><button class="xcls" onclick="closeSuppModal()">✕</button>
       </div>
       <div class="mbdy">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+        <div class="u-jc-flex-end u-mb-12px" style="display:flex">
           <button class="btn" onclick="openAddSupp()">+ Nieuwe leverancier</button>
         </div>
-        <div id="suppForm"
-          style="display:none;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:14px">
-          <div
-            style="font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);margin-bottom:10px"
+        <div class="u-bd-1px-solid-border u-br-r u-p-12px u-mb-14px" id="suppForm"
+          style="display:none;background:var(--surf2)">
+          <div class="u-fs-11px u-fw-700 u-ls-_09em u-tt-uppercase u-c-text2 u-mb-10px"
+           
             id="suppFormTitle">Nieuwe leverancier</div>
-          <div class="frow" style="margin-bottom:8px">
-            <div class="field" style="margin:0"><label>Naam *</label><input type="text" id="suppName"
+          <div class="u-mb-8px frow">
+            <div class="u-m-0 field"><label for="suppName">Naam *</label><input type="text" id="suppName"
                 placeholder="bv. Conrad"></div>
-            <div class="field" style="margin:0"><label>Website URL</label><input type="text" id="suppUrl"
+            <div class="u-m-0 field"><label for="suppUrl">Website URL</label><input type="text" id="suppUrl"
                 placeholder="https://..."></div>
           </div>
-          <div class="field" style="margin-bottom:8px">
+          <div class="u-mb-8px field">
             <label>Kleur label</label>
-            <div style="display:flex;gap:6px;align-items:center">
-              <input type="color" id="suppColor" value="#888888"
-                style="width:40px;height:32px;border:1px solid var(--border);border-radius:4px;background:none;cursor:pointer;padding:2px"
+            <div class="u-gap-6px u-ai-center" style="display:flex">
+              <input class="u-w-40px u-h-32px u-bd-1px-solid-border u-br-4px u-cur-pointer u-p-2px" type="color" id="suppColor" aria-label="Leverancierskleur" value="#888888"
+                style="background:none"
                 oninput="document.getElementById('suppColorHex').value=this.value">
-              <input type="text" id="suppColorHex" value="#888888"
-                style="width:100px;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:6px 10px;outline:none"
+              <input class="u-w-100px u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-13px u-p-6px-10px u-outline-none" type="text" id="suppColorHex" aria-label="Kleurcode" value="#888888"
+                style="background:var(--surf2)"
                 oninput="document.getElementById('suppColor').value=this.value">
             </div>
           </div>
           <input type="hidden" id="suppEditId">
-          <div style="display:flex;gap:6px;justify-content:flex-end">
-            <button class="btn sec" onclick="cancelSuppForm()" style="font-size:12px;padding:5px 10px">Annuleer</button>
-            <button class="btn" onclick="saveSupp()" style="font-size:12px;padding:5px 10px"
+          <div class="u-gap-6px u-jc-flex-end" style="display:flex">
+            <button class="u-fs-12px u-p-5px-10px btn sec" onclick="cancelSuppForm()">Annuleer</button>
+            <button class="u-fs-12px u-p-5px-10px btn" onclick="saveSupp()"
               id="suppSaveBtn">Opslaan</button>
           </div>
         </div>
-        <div id="suppList" style="max-height:400px;overflow-y:auto"></div>
+        <div class="u-maxh-400px u-overflow-y-auto" id="suppList"></div>
       </div>
     </div>
   </div>
@@ -913,16 +924,16 @@
 
   <!-- Media Picker Modal (choose from existing media) -->
   <div class="overlay" id="mediaPickOvl">
-    <div class="modal" style="width:660px;max-height:85vh">
+    <div class="u-w-660px u-maxh-85vh modal">
       <div class="mhdr">
         <h3>🖼 Kies een afbeelding</h3>
         <button class="xcls" onclick="closeMediaPicker()">✕</button>
       </div>
-      <div class="mbdy" style="padding:12px 16px">
-        <input type="text" id="mpSrch" placeholder="Zoek op bestandsnaam..." oninput="renderMediaPicker()"
-          style="width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:7px 10px;outline:none;margin-bottom:12px">
-        <div id="mpGrid"
-          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:460px;overflow-y:auto">
+      <div class="u-p-12px-16px mbdy">
+        <input class="u-w-100pct u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-13px u-p-7px-10px u-outline-none u-mb-12px" type="text" id="mpSrch" placeholder="Zoek op bestandsnaam..." oninput="renderMediaPicker()"
+          style="background:var(--surf2)">
+        <div class="u-gap-6px u-maxh-460px u-overflow-y-auto" id="mpGrid"
+          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">
         </div>
       </div>
     </div>
@@ -935,60 +946,60 @@
         <h3>Locaties beheren</h3><button class="xcls" onclick="closeLocModal()">✕</button>
       </div>
       <div class="mbdy">
-        <div style="display:flex;gap:8px;margin-bottom:14px">
-          <input type="text" id="lSrch" placeholder="Zoek locatie..."
-            style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:7px 10px;outline:none"
+        <div class="u-gap-8px u-mb-14px" style="display:flex">
+          <input class="u-fx-1 u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-13px u-p-7px-10px u-outline-none" type="text" id="lSrch" placeholder="Zoek locatie..."
+            style="background:var(--surf2)"
             oninput="renderLocs()">
           <button class="btn" onclick="openAddLoc()">+ Nieuw</button>
         </div>
-        <div id="lForm"
-          style="display:none;background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:12px">
-          <div
-            style="font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);margin-bottom:10px"
+        <div class="u-bd-1px-solid-border u-br-r u-p-12px u-mb-12px" id="lForm"
+          style="display:none;background:var(--surf2)">
+          <div class="u-fs-11px u-fw-700 u-ls-_09em u-tt-uppercase u-c-text2 u-mb-10px"
+           
             id="lFTitle">Nieuwe locatie</div>
-          <div class="frow" style="margin-bottom:10px">
-            <div class="field" style="margin:0"><label>Naam *</label><input type="text" id="lName"
+          <div class="u-mb-10px frow">
+            <div class="u-m-0 field"><label for="lName">Naam *</label><input type="text" id="lName"
                 placeholder="bv. K5V01"></div>
-            <div class="field" style="margin:0"><label>Bovenliggend</label><select id="lParent"></select></div>
+            <div class="u-m-0 field"><label for="lParent">Bovenliggend</label><select id="lParent"></select></div>
           </div>
           <input type="hidden" id="lEditId">
-          <div style="display:flex;gap:6px;justify-content:flex-end">
-            <button class="btn sec" onclick="cancelLF()" style="font-size:12px;padding:5px 10px">Annuleer</button>
-            <button class="btn" id="lSaveBtn" onclick="saveLoc()"
-              style="font-size:12px;padding:5px 10px">Opslaan</button>
+          <div class="u-gap-6px u-jc-flex-end" style="display:flex">
+            <button class="u-fs-12px u-p-5px-10px btn sec" onclick="cancelLF()">Annuleer</button>
+            <button class="u-fs-12px u-p-5px-10px btn" id="lSaveBtn" onclick="saveLoc()"
+             >Opslaan</button>
           </div>
         </div>
-        <div id="lList" style="max-height:360px;overflow-y:auto"></div>
+        <div class="u-maxh-360px u-overflow-y-auto" id="lList"></div>
       </div>
     </div>
   </div>
 
   <!-- Media Browser Modal -->
   <div class="overlay" id="mediaOvl">
-    <div class="modal" style="width:720px;max-height:88vh">
+    <div class="u-w-720px u-maxh-88vh modal">
       <div class="mhdr">
         <h3>🖼 Mediabeheer</h3>
-        <div style="display:flex;gap:8px;align-items:center">
-          <span id="mediaStat" style="font-size:11px;color:var(--text2);font-family:'JetBrains Mono',monospace"></span>
-          <button class="btn sec" onclick="deleteOrphans()" style="font-size:11px;padding:4px 8px"
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <span class="u-fs-11px u-c-text2 u-ff-mono" id="mediaStat"></span>
+          <button class="u-fs-11px u-p-4px-8px btn sec" onclick="deleteOrphans()"
             title="Verwijder bestanden die niet meer gebruikt worden">🗑 Ongebruikt</button>
           <button class="xcls" onclick="closeMediaModal()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:12px 16px">
+      <div class="u-p-12px-16px mbdy">
         <!-- Filter tabs -->
-        <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+        <div class="u-gap-6px u-mb-12px u-fwr-wrap u-ai-center" style="display:flex">
           <button class="media-ftab active" onclick="setMediaFilter('all')" id="mftab-all">Alles</button>
           <button class="media-ftab" onclick="setMediaFilter('img')" id="mftab-img">📷 Afbeeldingen</button>
           <button class="media-ftab" onclick="setMediaFilter('pdf')" id="mftab-pdf">📄 PDFs</button>
           <button class="media-ftab" onclick="setMediaFilter('orphan')" id="mftab-orphan">⚠ Ongebruikt</button>
           <button class="media-ftab" onclick="setMediaFilter('large')" id="mftab-large">📦 Te groot</button>
-          <button class="btn sec" id="bulkResizeBtn" onclick="bulkResize()"
-            style="font-size:11px;padding:4px 10px;margin-left:auto;display:none">⚙ Alles verkleinen</button>
+          <button class="u-fs-11px u-p-4px-10px u-ml-auto btn sec" id="bulkResizeBtn" onclick="bulkResize()"
+            style="display:none">⚙ Alles verkleinen</button>
         </div>
         <!-- Grid -->
-        <div id="mediaGrid"
-          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:480px;overflow-y:auto">
+        <div class="u-gap-8px u-maxh-480px u-overflow-y-auto" id="mediaGrid"
+          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
         </div>
       </div>
     </div>
@@ -996,36 +1007,36 @@
 
   <!-- Media detail modal (resize/info) -->
   <div class="overlay" id="mediaDetOvl">
-    <div class="modal" style="width:420px">
+    <div class="u-w-420px modal">
       <div class="mhdr">
         <h3 id="mediaDetTitle">Bestand</h3><button class="xcls" onclick="closeMediaDet()">✕</button>
       </div>
       <div class="mbdy">
-        <div id="mediaDetPreview" style="text-align:center;margin-bottom:14px"></div>
-        <div id="mediaDetInfo" style="margin-bottom:14px"></div>
-        <div id="mediaDetResize"
-          style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r);padding:12px">
-          <div
-            style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:10px">
+        <div class="u-ta-center u-mb-14px" id="mediaDetPreview"></div>
+        <div class="u-mb-14px" id="mediaDetInfo"></div>
+        <div class="u-bd-1px-solid-border u-br-r u-p-12px" id="mediaDetResize"
+          style="background:var(--surf2)">
+          <div class="u-fs-11px u-fw-700 u-ls-_08em u-tt-uppercase u-c-text2 u-mb-10px"
+           >
             Verkleinen</div>
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-            <label style="font-size:12px;color:var(--text2);white-space:nowrap">Max breedte/hoogte:</label>
-            <select id="resizeSize"
-              style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:5px 8px;outline:none">
+          <div class="u-gap-8px u-ai-center u-mb-8px" style="display:flex">
+            <label class="u-fs-12px u-c-text2 u-ws-nowrap">Max breedte/hoogte:</label>
+            <select class="u-fx-1 u-bd-1px-solid-border u-br-r u-c-text u-ff-mono u-fs-13px u-p-5px-8px u-outline-none" id="resizeSize"
+              style="background:var(--bg)">
               <option value="400">400px (klein)</option>
               <option value="600">600px</option>
               <option value="800" selected>800px (normaal)</option>
               <option value="1200">1200px (groot)</option>
             </select>
           </div>
-          <button class="btn" id="resizeBtn" onclick="doResize()" style="width:100%;font-size:12px">⚙
+          <button class="u-w-100pct u-fs-12px btn" id="resizeBtn" onclick="doResize()">⚙
             Verkleinen</button>
-          <p style="font-size:11px;color:var(--text3);margin-top:6px">Het originele bestand wordt overschreven.</p>
+          <p class="u-fs-11px u-c-text3 u-mt-6px">Het originele bestand wordt overschreven.</p>
         </div>
       </div>
       <div class="mftr">
-        <button class="btn sec" id="mediaDetDel" onclick="deleteMediaFile()"
-          style="color:var(--red);border-color:var(--red)">🗑 Verwijderen</button>
+        <button class="u-c-red u-border-color-red btn sec" id="mediaDetDel" onclick="deleteMediaFile()"
+         >🗑 Verwijderen</button>
         <button class="btn sec" onclick="closeMediaDet()">Sluiten</button>
       </div>
     </div>
@@ -1035,24 +1046,24 @@
 
   <!-- Kast / Location browser modal -->
   <div class="overlay" id="kastOvl">
-    <div class="modal" style="width:680px;max-height:85vh">
+    <div class="u-w-680px u-maxh-85vh modal">
       <div class="mhdr">
-        <div style="display:flex;align-items:center;gap:8px;min-width:0">
-          <button class="xcls" id="kastBack" onclick="kastGoBack()" style="display:none;font-size:14px">←</button>
+        <div class="u-ai-center u-gap-8px u-minw-0" style="display:flex">
+          <button class="u-fs-14px xcls" id="kastBack" onclick="kastGoBack()" style="display:none">←</button>
           <h3 id="kastTitle">🗄 Kasten &amp; Vakken</h3>
         </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <button class="btn sec" id="kastPrintBtn" onclick="printLocOverview()"
-            style="font-size:11px;padding:4px 8px;display:none">🖨 Printen</button>
+        <div class="u-gap-8px u-ai-center" style="display:flex">
+          <button class="u-fs-11px u-p-4px-8px btn sec" id="kastPrintBtn" onclick="printLocOverview()"
+            style="display:none">🖨 Printen</button>
           <button class="xcls" onclick="closeKastModal()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:16px">
+      <div class="u-p-16px mbdy">
         <!-- Breadcrumb -->
-        <div id="kastBreadcrumb" style="font-size:12px;color:var(--text2);margin-bottom:12px;display:none">
-          <span onclick="kastShowRoot()" style="cursor:pointer;color:var(--acc2)">Alle kasten</span>
+        <div class="u-fs-12px u-c-text2 u-mb-12px" id="kastBreadcrumb" style="display:none">
+          <span class="u-cur-pointer u-c-acc2" onclick="kastShowRoot()">Alle kasten</span>
           <span id="kastBreadSep"> › </span>
-          <span id="kastBreadLoc" style="color:var(--text)"></span>
+          <span class="u-c-text" id="kastBreadLoc"></span>
         </div>
         <!-- View: root kasten grid -->
         <div id="kastRootView"></div>
@@ -1072,17 +1083,17 @@
       </div>
       <div class="mbdy">
         <!-- Options -->
-        <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-          <div class="field" style="margin:0;flex:1;min-width:140px">
-            <label>Label grootte</label>
+        <div class="u-gap-12px u-mb-16px u-fwr-wrap" style="display:flex">
+          <div class="u-m-0 u-fx-1 u-minw-140px field">
+            <label for="labelSize">Label grootte</label>
             <select id="labelSize">
               <option value="small">Klein (38×22mm)</option>
               <option value="medium" selected>Middel (50×30mm)</option>
               <option value="large">Groot (70×40mm)</option>
             </select>
           </div>
-          <div class="field" style="margin:0;flex:1;min-width:140px">
-            <label>Wat staat op label</label>
+          <div class="u-m-0 u-fx-1 u-minw-140px field">
+            <label for="labelContent">Wat staat op label</label>
             <select id="labelContent">
               <option value="url" selected>Link (opent artikel)</option>
               <option value="ipn">IPN code</option>
@@ -1090,8 +1101,8 @@
               <option value="id">ID nummer</option>
             </select>
           </div>
-          <div class="field" style="margin:0;flex:1;min-width:140px">
-            <label>Selectie</label>
+          <div class="u-m-0 u-fx-1 u-minw-140px field">
+            <label for="labelSelection">Selectie</label>
             <select id="labelSelection">
               <option value="all">Alle onderdelen</option>
               <option value="filtered">Huidige weergave</option>
@@ -1102,13 +1113,13 @@
           </div>
         </div>
         <!-- Preview grid -->
-        <div
-          style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:14px;max-height:400px;overflow-y:auto">
-          <div id="labelPreview" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+        <div class="u-bg-bg u-bd-1px-solid-border u-br-r u-p-12px u-mb-14px u-maxh-400px u-overflow-y-auto"
+         >
+          <div class="u-fwr-wrap u-gap-6px" id="labelPreview" style="display:flex"></div>
         </div>
-        <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
-          <span id="labelCount" style="font-size:12px;color:var(--text2)"></span>
-          <div style="display:flex;gap:8px">
+        <div class="u-gap-8px u-jc-space-between u-ai-center" style="display:flex">
+          <span class="u-fs-12px u-c-text2" id="labelCount"></span>
+          <div class="u-gap-8px" style="display:flex">
             <button class="btn sec" onclick="closePrintModal()">Annuleer</button>
             <button class="btn" onclick="printLabels()">🖨 Printen</button>
           </div>
@@ -1125,137 +1136,137 @@
 
   <!-- Help Modal -->
   <div class="overlay" id="helpOvl">
-    <div class="modal" style="width:580px;max-height:88vh">
+    <div class="u-w-580px u-maxh-88vh modal">
       <div class="mhdr">
         <h3>❓ Help & Sneltoetsen</h3>
-        <div style="display:flex;gap:6px">
-          <button onclick="showHelpTab('help')" id="helpTabHelp" class="btn sec"
-            style="font-size:11px;padding:3px 10px">Help</button>
-          <button onclick="showHelpTab('changelog')" id="helpTabChangelog" class="btn sec"
-            style="font-size:11px;padding:3px 10px;color:var(--acc2);border-color:var(--acc2)">📋 Changelog</button>
+        <div class="u-gap-6px" style="display:flex">
+          <button onclick="showHelpTab('help')" id="helpTabHelp" class="u-fs-11px u-p-3px-10px btn sec"
+           >Help</button>
+          <button onclick="showHelpTab('changelog')" id="helpTabChangelog" class="u-fs-11px u-p-3px-10px u-c-acc2 u-border-color-acc2 btn sec"
+           >📋 Changelog</button>
           <button class="xcls" onclick="closeHelp()">✕</button>
         </div>
       </div>
-      <div class="mbdy" style="padding:0;overflow-y:auto;max-height:calc(88vh - 54px)">
+      <div class="u-p-0 u-overflow-y-auto u-maxh-calc-88vh-54px mbdy">
 
         <!-- Help pane -->
         <div id="helpPaneHelp">
           <!-- Sneltoetsen -->
-          <div style="padding:14px 20px 10px;border-bottom:1px solid var(--border)">
-            <div
-              style="font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);margin-bottom:10px">
+          <div class="u-p-14px-20px-10px u-bdb-1px-solid-border">
+            <div class="u-fs-11px u-fw-700 u-ls-_09em u-tt-uppercase u-c-text2 u-mb-10px"
+             >
               ⌨ Sneltoetsen</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 20px" id="helpKeys">
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">/</kbd><span
-                  style="color:var(--text2)">Zoekbalk focussen</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;white-space:nowrap;text-align:center">Ctrl+Z</kbd><span
-                  style="color:var(--text2)">Laatste wijziging ongedaan maken</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">F2</kbd><span
-                  style="color:var(--text2)">Snelle scanner</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">Z</kbd><span
-                  style="color:var(--text2)">Lege voorraad filter</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">R</kbd><span
-                  style="color:var(--text2)">Herbestelvoorstel</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">N</kbd><span
-                  style="color:var(--text2)">Nieuw onderdeel</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">B</kbd><span
-                  style="color:var(--text2)">Bestellijst</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">D</kbd><span
-                  style="color:var(--text2)">Dashboard</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">E</kbd><span
-                  style="color:var(--text2)">Exporteren</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">H</kbd><span
-                  style="color:var(--text2)">Geschiedenis</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">K</kbd><span
-                  style="color:var(--text2)">Kastbrowser</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">M</kbd><span
-                  style="color:var(--text2)">Mediabeheer</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">P</kbd><span
-                  style="color:var(--text2)">Projecten / BOM</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">I</kbd><span
-                  style="color:var(--text2)">Inkooporders</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">?</kbd><span
-                  style="color:var(--text2)">Deze help</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">Esc</kbd><span
-                  style="color:var(--text2)">Alles sluiten</span></div>
+            <div class="u-gap-4px-20px" style="display:grid;grid-template-columns:1fr 1fr" id="helpKeys">
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >/</kbd><span class="u-c-text2"
+                 >Zoekbalk focussen</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ws-nowrap u-ta-center"
+                 >Ctrl+Z</kbd><span class="u-c-text2"
+                 >Laatste wijziging ongedaan maken</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >F2</kbd><span class="u-c-text2"
+                 >Snelle scanner</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >Z</kbd><span class="u-c-text2"
+                 >Lege voorraad filter</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >R</kbd><span class="u-c-text2"
+                 >Herbestelvoorstel</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >N</kbd><span class="u-c-text2"
+                 >Nieuw onderdeel</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >B</kbd><span class="u-c-text2"
+                 >Bestellijst</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >D</kbd><span class="u-c-text2"
+                 >Dashboard</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >E</kbd><span class="u-c-text2"
+                 >Exporteren</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >H</kbd><span class="u-c-text2"
+                 >Geschiedenis</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >K</kbd><span class="u-c-text2"
+                 >Kastbrowser</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >M</kbd><span class="u-c-text2"
+                 >Mediabeheer</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >P</kbd><span class="u-c-text2"
+                 >Projecten / BOM</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >I</kbd><span class="u-c-text2"
+                 >Inkooporders</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >?</kbd><span class="u-c-text2"
+                 >Deze help</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >Esc</kbd><span class="u-c-text2"
+                 >Alles sluiten</span></div>
             </div>
           </div>
           <!-- Snelkoppelingen als onderdeel open -->
-          <div style="padding:14px 20px 10px;border-bottom:1px solid var(--border)">
-            <div
-              style="font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);margin-bottom:10px">
+          <div class="u-p-14px-20px-10px u-bdb-1px-solid-border">
+            <div class="u-fs-11px u-fw-700 u-ls-_09em u-tt-uppercase u-c-text2 u-mb-10px"
+             >
               ⌨ Als een onderdeel open is</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 20px">
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">+</kbd><span
-                  style="color:var(--text2)">Voorraad +1</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">−</kbd><span
-                  style="color:var(--text2)">Voorraad −1</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">F</kbd><span
-                  style="color:var(--text2)">Bewerken</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">L</kbd><span
-                  style="color:var(--text2)">Log tab</span></div>
-              <div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px"><kbd
-                  style="background:var(--surf2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--acc);min-width:28px;text-align:center">C</kbd><span
-                  style="color:var(--text2)">Kopieer onderdeel</span></div>
+            <div class="u-gap-4px-20px" style="display:grid;grid-template-columns:1fr 1fr">
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >+</kbd><span class="u-c-text2"
+                 >Voorraad +1</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >−</kbd><span class="u-c-text2"
+                 >Voorraad −1</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >F</kbd><span class="u-c-text2"
+                 >Bewerken</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >L</kbd><span class="u-c-text2"
+                 >Log tab</span></div>
+              <div class="u-ai-center u-gap-8px u-p-4px-0 u-fs-12px" style="display:flex"><kbd class="u-bg-surf2 u-bd-1px-solid-border u-br-4px u-p-2px-7px u-ff-mono u-fs-11px u-c-acc-text u-minw-28px u-ta-center"
+                 >C</kbd><span class="u-c-text2"
+                 >Kopieer onderdeel</span></div>
             </div>
           </div>
           <!-- Tips -->
-          <div style="padding:14px 20px 10px;border-bottom:1px solid var(--border)">
-            <div
-              style="font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);margin-bottom:10px">
+          <div class="u-p-14px-20px-10px u-bdb-1px-solid-border">
+            <div class="u-fs-11px u-fw-700 u-ls-_09em u-tt-uppercase u-c-text2 u-mb-10px"
+             >
               💡 Tips</div>
-            <div style="display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--text2)">
-              <div>📷 <b style="color:var(--text)">Scanner</b> — knop <b>Scan</b> onderin (telefoon) of Menu → Beheer →
+            <div class="u-fd-column u-gap-7px u-fs-12px u-c-text2" style="display:flex">
+              <div>📷 <b class="u-c-text">Scanner</b> — knop <b>Scan</b> onderin (telefoon) of Menu → Beheer →
                 Scanner: kies zoeken, +1 of −1 en scan met de camera, of typ/scan de code</div>
-              <div>👆 <b style="color:var(--text)">Swipe op telefoon</b> — veeg een kaart naar links voor Bewerk en
+              <div>👆 <b class="u-c-text">Swipe op telefoon</b> — veeg een kaart naar links voor Bewerk en
                 Meer</div>
-              <div>⧉ <b style="color:var(--text)">Onderdeel kopiëren</b> — open detail → ⋯ → Dupliceren om snel een
+              <div>⧉ <b class="u-c-text">Onderdeel kopiëren</b> — open detail → ⋯ → Dupliceren om snel een
                 vergelijkbaar onderdeel aan te maken</div>
-              <div>☑ <b style="color:var(--text)">Bulk acties</b> — vink meerdere rijen aan voor bulk
+              <div>☑ <b class="u-c-text">Bulk acties</b> — vink meerdere rijen aan voor bulk
                 locatie/categorie/voorraad/labels</div>
-              <div>🏷 <b style="color:var(--text)">Tags</b> — voeg tags toe aan onderdelen, filter via #tag in de
+              <div>🏷 <b class="u-c-text">Tags</b> — voeg tags toe aan onderdelen, filter via #tag in de
                 zoekbalk</div>
-              <div>💾 <b style="color:var(--text)">Backup</b> — automatisch elke nacht om middernacht, laatste 7 bewaard
+              <div>💾 <b class="u-c-text">Backup</b> — automatisch elke nacht om middernacht, laatste 7 bewaard
               </div>
-              <div>📐 <b style="color:var(--text)">Foto's</b> — worden automatisch verkleind bij upload. Check via 🖼
+              <div>📐 <b class="u-c-text">Foto's</b> — worden automatisch verkleind bij upload. Check via 🖼
                 Media → 📦 Te groot</div>
-              <div>📱 <b style="color:var(--text)">PWA</b> — installeer via browser (Android: ⋮ → "Toevoegen aan
+              <div>📱 <b class="u-c-text">PWA</b> — installeer via browser (Android: ⋮ → "Toevoegen aan
                 startscherm")</div>
             </div>
           </div>
           <!-- Over -->
-          <div style="padding:12px 20px;display:flex;align-items:center;justify-content:space-between">
-            <div style="font-size:11px;color:var(--text3)">
+          <div class="u-p-12px-20px u-ai-center u-jc-space-between" style="display:flex">
+            <div class="u-fs-11px u-c-text3">
               HuizeBruin Inventaris • <span id="helpVer"></span><br>
-              Gemaakt door <a href="https://huizebruin.nl" target="_blank" style="color:var(--acc2)">huizebruin.nl</a> •
-              <a href="https://github.com/huizebruin/hb-Inventaris" target="_blank" style="color:var(--acc2)">GitHub</a>
+              Gemaakt door <a class="u-c-acc2" href="https://huizebruin.nl" target="_blank">huizebruin.nl</a> •
+              <a class="u-c-acc2" href="https://github.com/huizebruin/hb-Inventaris" target="_blank">GitHub</a>
             </div>
-            <button class="btn sec" onclick="closeHelp()" style="font-size:12px">Sluiten</button>
+            <button class="u-fs-12px btn sec" onclick="closeHelp()">Sluiten</button>
           </div>
         </div>
 
         <!-- Changelog pane -->
-        <div id="helpPaneChangelog" style="display:none;padding:14px 20px">
+        <div class="u-p-14px-20px" id="helpPaneChangelog" style="display:none">
           <div id="changelogContent"></div>
         </div>
 
